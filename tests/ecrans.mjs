@@ -665,6 +665,10 @@ test("moto : l'affiche est la course du Grand Prix, ses séances dessous", async
   assert.match(affiche, /GP Thaïlande Course/);
   assert.match(affiche, /ven\. 10:00 qualification du sprint/);
   assert.match(affiche, /Dimanche 7 mars/);
+  // Tout l'encadré dans la police du texte, sans gras ni italique.
+  const polices = await page.locator("#main .hero, #main .hero *").evaluateAll(l => [...new Set(l.filter(x => !x.closest("svg")).map(x => { const s = getComputedStyle(x); return [s.fontFamily.split(",")[0], s.fontStyle, s.fontWeight].join(" "); }))]);
+  assert.equal(polices.length, 1, polices.join(" / "));
+  assert.match(polices[0], /Barlow"? normal [45]00$/);
   assert.deepEqual(erreurs, []);
 });
 
