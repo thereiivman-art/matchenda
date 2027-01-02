@@ -1,6 +1,6 @@
 """Tests hors ligne : python3 -m unittest discover maj"""
 import unittest
-from datetime import date
+from datetime import date, datetime
 
 import maj
 
@@ -444,6 +444,24 @@ class UFC(unittest.TestCase):
         maj.soirees_ufc(es, [soiree("UFC Fight Night: TBA vs. TBA", "2027-02-06T22:00Z"),
                              soiree("UFC Fight Night", "2027-02-06T22:00Z")], [])
         self.assertEqual(es, [])
+
+
+class ResultatsRapides(unittest.TestCase):
+    def test_seulement_ce_qui_vient_de_finir(self):
+        es = [ev("a", "top14", "Stade Toulousain – RC Toulon (J14)", "2027-01-02", "14:30"),
+              ev("b", "top14", "Racing 92 – LOU Rugby (J14)", "2027-01-02", "21:00"),
+              ev("c", "ligue1", "RC Lens – OGC Nice", "2027-01-01", "21:00", sport="football"),
+              ev("d", "volley", "x", "2027-01-02")]
+        finis = maj.commences(es, datetime(2027, 1, 2, 16, 40))
+        self.assertEqual([e["id"] for e in finis], ["a"])
+        sources = {"TheSportsDB": None, "Ligue 1": None, "Tennis": None}
+        self.assertEqual(list(maj.sources_des(finis, sources)), ["TheSportsDB"])
+
+    def test_score_espn_avant_thesportsdb(self):
+        config, cache = {"espn": "x"}, {("x", "202701"): {("Stade Toulousain", "RC Toulon"): [("2027-01-02", "20 – 17")]}}
+        matchs = rugby(brut("1", "Stade Toulousain", "RC Toulon", "2027-01-02"))
+        maj.complete_scores(config, "rugby", matchs, cache, date(2027, 1, 2))
+        self.assertEqual(matchs[0]["score"], "20 – 17")
 
 
 class Controles(unittest.TestCase):

@@ -1,0 +1,39 @@
+# Peu après la fin des matchs, cherche seulement leurs résultats. Lancé par le service de notifications
+# (resultatsAttendus dans notifications/choix.js) ; la mise à jour du calendrier reste le filet de sécurité.
+name: Résultats
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: maj-calendrier   # jamais en même temps que la mise à jour complète
+
+jobs:
+  resultats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Résultats
+        env:
+          PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for essai in 1 2 3; do
+            python3 maj/maj.py --resultats
+            if git diff --quiet events.json; then echo "Rien de nouveau"; exit 0; fi
+            python3 maj/rappels.py
+            git add events.json rappels
+            git commit -m "Ajoute des résultats (automatique)"
+            if git push; then exit 0; fi
+            # events.json a changé entre-temps : on repart de la version en ligne.
+            git fetch origin main
+            git reset --hard origin/main
+          done
+          exit 1

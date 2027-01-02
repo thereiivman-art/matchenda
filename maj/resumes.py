@@ -11,9 +11,12 @@ suffisent à l'écarter : mieux vaut aucun lien qu'un lien qui donne le vainqueu
 Top 14 : à défaut du résumé officiel, celui d'un des deux clubs, puis en attendant la
 vidéo de toute la journée (« provisoire », remplacée dès qu'un résumé du match sort).
 
+Ligue 1 : les titres de la chaîne officielle donnent le score. L'entrée porte « score »,
+et l'appli ne montre le lien qu'une fois le résultat affiché.
+Ligue des Champions : la vidéo de tous les buts de la journée, au titre neutre.
+
 Une entrée ajoutée à la main dans resumes.json n'est jamais remplacée.
-Pas de source pour la Ligue des Champions et l'UFC : leurs résumés officiels
-annoncent le score ou sont bloqués en France (vérifié le 28/12/2026).
+Pas de source pour l'UFC : ses vidéos sont bloquées en France (vérifié le 28/12/2026).
 
 Usage : python3 maj/resumes.py [--essai] [--tout]
   --essai : affiche sans rien écrire ; --tout : reprend tous les évènements passés.
@@ -24,9 +27,9 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
-from maj import ALIAS, EVENTS, GP_F1, PARIS, RACINE, affiche, ecrit, simplifie
+from maj import ALIAS, EVENTS, GP_F1, PARIS, RACINE, affiche, ecrit, equipe, simplifie
 
 RESUMES = RACINE / "resumes.json"
 YOUTUBE = "https://www.youtube.com/"
@@ -57,12 +60,15 @@ ONE = ("ONE Championship", "UCiormkBf3jm6mfb7k0yPbKA")
 PFL = ("PFL", "UCPrONRG9hO1f-OrxW-WH-xg")
 DAZN = ("DAZN Boxing", "UCurvRE5fGcdUgCYWgh-BDsg")
 PBC = ("Premier Boxing Champions", "UCWXYAGB9SadlL6p5Bb66wWw")
+LIGUE1 = ("Ligue 1 McDonald's", "UCQsH5XtIc9hONE1BQjucM0g")
+UEFA = ("UEFA", "UCyGa1YEx9ST66rYrJTGIKOw")
 NETFLIX = ("Netflix Sports", "UC_UJdqZuFhRXfeYXYrhwgJA")
 
 # Chaînes officielles par compétition, de la préférée à la dernière.
 SOURCES = {
     "top14": [TOP14], "nations": [FFR, NATIONS], "xvfrance": [FFR, NATIONS],
     "six-nations": [FFR, SIX_NATIONS], "champcup": [EPCR], "challengecup": [EPCR],
+    "ligue1": [LIGUE1], "ldc": [UEFA],
     "f1": [F1], "motogp": [MOTOGP], "wsbk": [WSBK], "one": [ONE], "pfl": [PFL],
     **{c: [KAZA] for c in ("worlds", "lec", "lck", "lpl", "lcs")},
     **{c: [DAZN, PBC, NETFLIX] for c in ("wbc", "wba", "ibf", "wbo", "card-boxe")},
@@ -224,6 +230,62 @@ def titre_f1(titre, evenement):
     return re.fullmatch(rf"({seance}) ({gp})|({gp}) ({seance})", simplifie(titre)) is not None
 
 
+# ---------- Football ----------
+
+# Noms des clubs dans les titres de la chaîne de la Ligue 1, quand ALIAS ne les a pas.
+CLUBS_LIGUE1 = {"losc lille": "Lille OSC", "paris football club": "Paris FC", "stade brestois 29": "Stade Brestois",
+                "stade rennais fc": "Stade Rennais", "rc strasbourg alsace": "RC Strasbourg", "angers sco": "Angers SCO"}
+
+
+def saison_de(jour):
+    annee = int(jour[:4]) - (jour[5:] < "07-01")
+    return f"{annee % 100}/{(annee + 1) % 100}"
+
+
+def club_ligue1(nom):
+    return CLUBS_LIGUE1.get(simplifie(nom)) or equipe("football", nom)
+
+
+def resume_ligue1(evenement, cherche):
+    """« RC LENS - LE HAVRE AC (0-1) | 13e journée - Ligue 1 McDonald's 26/27 » : clubs, score et saison doivent coller."""
+    paire, saison = affiche(evenement), saison_de(evenement["date"])
+    score = (evenement.get("result") or "").split(" (")[0].split(" – ")
+    if not paire or len(score) != 2:
+        return None
+    for v in cherche(LIGUE1[1], f"{paire[0]} {paire[1]} {saison}"):
+        m = re.match(r"(.+?) [-–] (.+?) \((\d+) ?[-–] ?(\d+)\) \|.*Ligue 1.* (\d\d/\d\d)$", v["titre"])
+        if m and v["duree"] >= 90 and m.group(5) == saison and [m.group(3), m.group(4)] == score \
+                and (club_ligue1(m.group(1)), club_ligue1(m.group(2))) == tuple(paire):
+            return {"url": f"{YOUTUBE}watch?v={v['id']}", "source": LIGUE1[0], "titre": v["titre"], "score": True}
+    return None
+
+
+def journee_ldc(evenement, evenements):
+    """Numéro de la journée de phase de ligue : les dates de la saison, regroupées par semaine. None ensuite."""
+    jour = evenement["date"]
+    debut = f"{int(jour[:4]) - (jour[5:] < '07-01')}-07-01"
+    fin = f"{int(debut[:4]) + 1}-02-05"
+    if not debut <= jour < fin:
+        return None
+    numero, precedent = 0, None
+    for d in sorted({e["date"] for e in evenements if e["competition"] == "ldc" and debut <= e["date"] <= jour} | {jour}):
+        if precedent is None or date.fromisoformat(d) - date.fromisoformat(precedent) > timedelta(days=4):
+            numero += 1
+        precedent = d
+    return numero
+
+
+def resume_ldc(evenement, evenements, aujourdhui, cherche):
+    numero = journee_ldc(evenement, evenements)
+    if not numero:
+        return None
+    for v in cherche(UEFA[1], f"Every Champions League Goal From Matchday {numero}"):
+        if re.fullmatch(rf"every champions league goal from matchday {numero}( highlights)?", simplifie(v["titre"])) \
+                and v["duree"] >= 90 and bonne_date(v["publie"], evenement["date"], [], aujourdhui, 45):
+            return {"url": f"{YOUTUBE}watch?v={v['id']}", "source": UEFA[0], "titre": v["titre"], "journee": True}
+    return None
+
+
 # ---------- Titres et dates ----------
 
 def sans_prenoms(titre, groupes):
@@ -332,6 +394,10 @@ def cherche(chaine, requete):
 
 
 def trouve(evenement, evenements, aujourdhui, cherche=cherche):
+    if evenement["competition"] == "ligue1":
+        return resume_ligue1(evenement, cherche)
+    if evenement["competition"] == "ldc":
+        return resume_ldc(evenement, evenements, aujourdhui, cherche)
     noms = [set(map(simplifie, adversaires(e) or [])) for e in (evenement, *evenements)]
     autres = [e["date"] for e, n in zip(evenements, noms[1:])
               if n and n == noms[0] and e["competition"] in SOURCES and e["date"] != evenement["date"]]

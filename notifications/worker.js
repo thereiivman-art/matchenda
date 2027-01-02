@@ -3,7 +3,7 @@
    Il ne garde que l'adresse de notification de l'appareil et ses réglages.
    Mis en ligne par .github/workflows/notifications.yml. */
 import {DurableObject} from "cloudflare:workers";
-import {actionsALancer, aEnvoyer, aParis, fenetre, nettoie, resumesAEnvoyer} from "./choix.js";
+import {actionsALancer, aEnvoyer, aParis, fenetre, horairesAEnvoyer, horairesChanges, horairesDe, nettoie, resumesAEnvoyer, resultatsAttendus} from "./choix.js";
 import {envoie, nouvellesCles} from "./push.js";
 
 const RELECTURE = 10 * 60000;   // le calendrier est relu toutes les 10 minutes
@@ -76,12 +76,19 @@ export class Service extends DurableObject {
     try{
       const [evenements, resumes] = await Promise.all([this.lis("events.json"), this.lis("resumes.json")]);
       const de = aParis(maintenant - 5 * 86400000).slice(0, 10), a = aParis(maintenant + 3 * 86400000).slice(0, 10);
-      c = {lu:maintenant, evenements:fenetre(evenements.events, de, a), resumes:Object.keys(resumes)};
+      const aujourdhui = aParis(maintenant).slice(0, 10), connus = await this.ctx.storage.get("horaires");
+      await this.ctx.storage.put("calendrier-horaires", horairesDe(evenements.events, aujourdhui));
+      c = {lu:maintenant, changes:connus ? horairesChanges(evenements.events, connus, aujourdhui) : [], nouveaux:true, evenements:fenetre(evenements.events, de, a), resumes:Object.keys(resumes)};
       await this.ctx.storage.put("calendrier", c);
     }catch(e){
       console.error("calendrier", e); // on garde le précédent
     }
     return c;
+  }
+
+  async resultatsAttendus(maintenant){
+    const c = await this.calendrier(maintenant);
+    return !!c && resultatsAttendus(c.evenements, maintenant);
   }
 
   async passage(maintenant){
@@ -97,17 +104,22 @@ export class Service extends DurableObject {
     this.sql.exec("DELETE FROM envois WHERE quand < ?", maintenant - 3 * 86400000);
 
     // Résumés parus depuis le dernier passage de jour ; rien au premier, ni la nuit.
-    let nouveaux = [];
+    let nouveaux = [], changes = [];
     if(Number(aParis(maintenant).slice(11, 13)) >= 8){
       const connus = await this.ctx.storage.get("resumes");
       if(connus) nouveaux = c.resumes.filter(id => !connus.includes(id));
       if(!connus || nouveaux.length) await this.ctx.storage.put("resumes", c.resumes);
+      if(c.nouveaux){ // une fois par relecture du calendrier ; la nuit, les changements attendent
+        changes = c.changes;
+        await this.ctx.storage.put("horaires", await this.ctx.storage.get("calendrier-horaires"));
+        await this.ctx.storage.put("calendrier", {...c, changes:[], nouveaux:false});
+      }
     }
 
     let envois = 0;
     for(const abonne of abonnes){
       const regles = nettoie(JSON.parse(abonne.regles)); // peut dater d'une version précédente
-      for(const m of [...aEnvoyer(c.evenements, regles, maintenant), ...resumesAEnvoyer(c.evenements, regles, nouveaux)]){
+      for(const m of [...aEnvoyer(c.evenements, regles, maintenant), ...resumesAEnvoyer(c.evenements, regles, nouveaux), ...horairesAEnvoyer(changes, regles, maintenant)]){
         const deja = m.cles.every(cle => this.sql.exec("SELECT 1 FROM envois WHERE adresse = ? AND cle = ?", abonne.adresse, cle).toArray().length);
         if(deja || envois >= MAX_ENVOIS) continue;
         envois++;
@@ -125,7 +137,9 @@ export class Service extends DurableObject {
    de retard. Demande le secret DECLENCHEUR_TOKEN ; sans lui, rien n'est lancé d'ici. */
 async function lanceActions(env, maintenant){
   if(!env.DECLENCHEUR_TOKEN) return;
-  for(const action of actionsALancer(maintenant)){
+  const actions = actionsALancer(maintenant);
+  if(!actions.length && await service(env).resultatsAttendus(maintenant)) actions.push("resultats");
+  for(const action of actions){
     const r = await fetch(`https://api.github.com/repos/${env.DEPOT}/actions/workflows/${action}.yml/dispatches`, {
       method:"POST", body:JSON.stringify({ref:"main"}),
       headers:{Authorization:"Bearer " + env.DECLENCHEUR_TOKEN, Accept:"application/vnd.github+json", "User-Agent":"matchenda"}

@@ -33,13 +33,14 @@ const TELEPHONE = {...devices["iPhone 14"]}, PC = {viewport:{width:1440, height:
 delete TELEPHONE.defaultBrowserType;
 
 // Page ouverte à une date fixe, avec la liste de ses erreurs. ajout : évènement ajouté au calendrier.
-async function ouvre(t, ecran, {quand = "2027-01-02T10:00:00+01:00", ajout, cache = false} = {}){
+async function ouvre(t, ecran, {quand = "2027-01-02T10:00:00+01:00", ajout, resumes, cache = false} = {}){
   const contexte = await navigateur.newContext({...ecran, locale:"fr-FR", timezoneId:"Europe/Paris", serviceWorkers:cache ? "allow" : "block"});
   t.after(() => contexte.close());
   await contexte.addInitScript(p => localStorage.setItem("agenda-sportif-prefs-v1", JSON.stringify(p)), PREFS);
   const page = await contexte.newPage(), erreurs = [];
   page.on("pageerror", e => erreurs.push(e.message));
   if(ajout) await page.route("**/events.json*", r => r.fulfill({json:{updatedAt:quand, events:[...evenements, ...[ajout].flat()]}}));
+  if(resumes) await page.route("**/resumes.json*", r => r.fulfill({json:resumes}));
   if(quand) await page.clock.setFixedTime(new Date(quand));
   await page.goto(adresse);
   await page.locator("#main .hero").waitFor();
@@ -100,6 +101,16 @@ test("match commencé : en cours, puis résultat à venir", async t => {
   assert.match(await pendant.texte(), /en cours/);
   const apres = await ouvre(t, TELEPHONE, {quand:"2027-01-02T20:00:00+01:00", ajout:LIGNE});
   assert.match(await apres.texte(), /16:00 résultat à venir Top 14 Stade Toulousain – RC Toulon/);
+});
+
+test("résumé au titre qui donne le score : caché jusqu'au résultat", async t => {
+  const fini = {...LIGNE, sport:"football", competition:"ligue1", title:"RC Lens – OGC Nice", date:"2027-01-01", status:"finished", result:"2 – 1"};
+  const {page} = await ouvre(t, TELEPHONE, {ajout:fini, resumes:{essai:{url:"https://www.youtube.com/watch?v=x", source:"Ligue 1", titre:"x", score:true}}});
+  const carte = page.locator(".recap", {hasText:"OGC Nice"}), lien = carte.locator("[data-recap]");
+  await carte.waitFor();
+  assert.equal(await lien.count(), 0);
+  await carte.locator("[data-reveal]").click();
+  await lien.waitFor();
 });
 
 test("s'ouvre sans réseau", async t => {

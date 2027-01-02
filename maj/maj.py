@@ -271,6 +271,19 @@ def ajoute_absents(evenements, comp, config, journee, matchs, ecarts):
         connus.append((m["paire"], m["date"]))
 
 
+def complete_scores(config, sport, matchs, cache, aujourdhui):
+    """Score d'ESPN quand TheSportsDB ne l'a pas encore : il arrive dès la fin du match."""
+    for m in matchs:
+        if m["score"] or not all(m["paire"]) or not 0 <= jours_depuis(m["date"], aujourdhui) <= 2:
+            continue
+        m["score"] = next((score for jour, score in scores_espn(config, sport, m["date"][:7].replace("-", ""), cache).get(m["paire"], [])
+                           if jours(jour, m["date"]) <= 1), None)
+
+
+def jours_depuis(jour, aujourdhui):
+    return (aujourdhui - date.fromisoformat(jour)).days
+
+
 def scores_espn(config, sport, mois, cache):
     """{(domicile, extérieur): [(date, score)]} des matchs terminés du mois, vide si ESPN ne répond pas."""
     cle = (config["espn"], mois)
@@ -367,21 +380,31 @@ def tours_proches(attente, config, aujourdhui):
         for e in attente)]
 
 
-def maj_tsdb(evenements, aujourdhui, ecarts):
+def maj_tsdb(evenements, aujourdhui, ecarts, finis=None):
+    """finis : seulement les journées de ces évènements, pour avoir vite leur résultat."""
     cache_espn = {}
     for comp, config in COMPETITIONS.items():
         attente = [e for e in evenements if e["competition"] == comp and not e.get("result")
                    and jours(e["date"], aujourdhui.isoformat()) <= 120]
+        if finis is not None:
+            attente = [e for e in attente if e in finis]
         if not attente:
             continue
         sport = attente[0]["sport"]
-        for tour in [*config["journees"], *tours_proches(attente, config, aujourdhui)]:
+        journees = config["journees"]
+        if finis is not None:
+            numeros = [re.search(r"\bJ(\d+)\b", e["title"]) for e in attente]
+            if all(numeros):
+                journees = sorted({int(n.group(1)) for n in numeros})
+        for tour in [*journees, *tours_proches(attente, config, aujourdhui)]:
             url = f"{TSDB}?id={config['ligue']}&r={tour}&s={config['saison']}"
             bruts = lire(url).get("events") or []
             time.sleep(PAUSE_TSDB)
             matchs = [match_tsdb(b, sport) for b in bruts]
             if comp == "top14" and tour in config["journees"]:
                 retire_horaires_provisoires(matchs)
+            if tour in config["journees"]:  # en phase finale, ESPN ne dit pas s'il y a eu prolongation
+                complete_scores(config, sport, matchs, cache_espn, aujourdhui)
             verifie_scores(evenements, comp, config, sport, matchs, cache_espn, ecarts)
             if tour in config["tours"]:
                 ajoute_tour(evenements, comp, config, tour, matchs, ecarts)
@@ -879,6 +902,10 @@ def reporte_hand(evenements, matchs, genre, aujourdhui, ecarts):
                  "venue": next((x["venue"] for x in evenements if x["sport"] == "handball" and simplifie(x["venue"]).startswith(simplifie(m["salle"].split(",")[0]))),
                                m["salle"]), "date": m["date"], "time": m["heure"] or INCONNU, "status": "upcoming",
                  "important": "France" in noms or etape in ("demi-finale", "finale")}
+            if "France" in noms and etape == "tour principal" or etape in ("3e place", "finale"):
+                e["watch"] = ["lequipe", "bein"]
+            elif etape in ("quart de finale", "demi-finale"):  # L'Équipe en diffuse un de chaque
+                e.update(watch=["bein", "lequipe"] if "France" in noms else ["bein"], **({"watchUnsure": True} if "France" in noms else {}))
             evenements.append(e)
             connus.append((e, noms))
         if e["status"] == "finished" and e.get("result"):
@@ -1136,6 +1163,22 @@ def ecrit(chemin, texte, essai):
         chemin.write_text(texte, encoding="utf-8")
 
 
+def commences(evenements, maintenant):
+    """Évènements commencés depuis moins de 12 heures, encore sans résultat."""
+    limites = [(maintenant - timedelta(hours=h)).strftime("%Y-%m-%d %H:%M") for h in (12, 0)]
+    return [e for e in evenements if e["status"] != "finished" and e["time"] != INCONNU
+            and limites[0] <= f"{e['date']} {e['time']}" <= limites[1]]
+
+
+def sources_des(finis, sources):
+    """Seulement les sources des évènements qui viennent de finir."""
+    comps = {"MotoGP": {"motogp", "moto2", "moto3"}, "Formule 1": {"f1"}, "Ligue 1": {"ligue1"}, "UFC": {"ufc"},
+             "Handball": {"mondial-hand"}, "PandaScore": {c["comp"] for c in LOL.values()}, "TheSportsDB": set(COMPETITIONS)}
+    return {nom: (lambda evenements, *args: maj_tsdb(evenements, *args, commences(evenements, datetime.now(PARIS))))
+            if nom == "TheSportsDB" else source
+            for nom, source in sources.items() if comps.get(nom, set()) & {e["competition"] for e in finis}}
+
+
 def main():
     essai = "--essai" in sys.argv
     aujourdhui = datetime.now(PARIS).date()
@@ -1148,6 +1191,9 @@ def main():
     seulement_tennis = "--tennis" in sys.argv
     if seulement_tennis:
         sources = {"Tennis": lambda *args: maj_tennis(*args, en_cours=True)}
+    seulement_resultats = "--resultats" in sys.argv
+    if seulement_resultats:
+        sources = sources_des(commences(evenements, datetime.now(PARIS)), sources)
     for nom, source in sources.items():
         copie, notes = json.loads(json.dumps(evenements)), []
         try:
@@ -1170,9 +1216,9 @@ def main():
         maintenant = datetime.now(PARIS).isoformat(timespec="seconds")
         lignes = ",\n".join(json.dumps(e, ensure_ascii=False) for e in evenements)
         ecrit(EVENTS, f'{{"updatedAt":"{maintenant}","events":[\n{lignes}\n]}}\n', essai)
-    if seulement_tennis:  # le rapport reste celui de la mise à jour quotidienne, qui signale les pannes durables
+    if seulement_tennis or seulement_resultats:  # le rapport reste celui de la mise à jour quotidienne, qui signale les pannes durables
         for erreur in pannes.values():
-            print(f"::warning::Tennis en panne : {erreur}")
+            print(f"::warning::Source en panne : {erreur}")
         return 0
     ancien = json.loads(RAPPORT.read_text(encoding="utf-8")) if RAPPORT.exists() else {}
     if "TheSportsDB" in pannes:  # source des écarts : les anciens restent valables

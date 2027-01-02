@@ -1114,7 +1114,7 @@
              sportOrder:[], compOrder:{}, hideScores:true, colors:{}, // colors : {sport: "#RRGGBB"}, seulement les couleurs changées
              seen: {}, watched:{}, teams:[], channels:[], calView:"month", // teams : "rugby::Stade Toulousain"
              // notifications : délais avant le début, et ce qui les déclenche ; events = {id: délais} pour un match réglé à part
-             notif:{on:false, delays:[15], teams:true, important:true, comps:[], events:{}, morning:false, recap:false, quiet:true} };
+             notif:{on:false, delays:[15], teams:true, important:true, comps:[], events:{}, morning:false, recap:false, times:true, quiet:true} };
   }
 
   var firstVisit = false; // rien d'enregistré : l'écran de bienvenue s'affiche
@@ -1396,7 +1396,13 @@
   //#fin
 
   // Début de l'évènement ; les heures d'events.json sont celles de Paris.
-  function parisNow(){ return new Date().toLocaleString("sv-SE", {timeZone:"Europe/Paris"}).slice(0,16); } // "2027-01-02 21:00"
+  // "2027-01-02 21:00". Gardé une seconde : l'accueil le demande des milliers de fois et ce calcul est lent.
+  var parisAt = 0, parisText = "";
+  function parisNow(){
+    var second = Math.floor(Date.now()/1000);
+    if(second!==parisAt){ parisAt = second; parisText = new Date().toLocaleString("sv-SE", {timeZone:"Europe/Paris"}).slice(0,16); }
+    return parisText;
+  }
   function startsLater(e){ return e.status==="upcoming" && hasTime(e) && e.date+" "+e.time > parisNow(); }
   /* Commencé d'après l'horaire, tant que le résultat n'est pas arrivé : "on" pendant la durée habituelle
      (en minutes, large), puis "over". Un repère, pas un score en direct. Au tennis, l'horaire est trop
@@ -1713,9 +1719,14 @@
   var RECAP_LABEL = "Voir le résumé sans spoil";
   // En attendant le résumé du match (champ « journee » de resumes.json).
   var WHOLE_ROUND = "Vidéo de toute la journée, avec les autres matchs.";
+  /* Une vidéo dont le titre donne le score (champ « score ») ne se montre qu'une fois le résultat affiché.
+     Ailleurs (tri, filtres), seules comptent les vidéos sans spoil : rien ne doit bouger quand on affiche un résultat. */
+  function spoils(e){ return !!recaps[e.id] && !!recaps[e.id].score; }
+  function hasRecap(e){ return !!recaps[e.id] && !spoils(e); }
+  function recapOf(e){ return recaps[e.id] && (!spoils(e) || scoreShown(e)) ? recaps[e.id] : null; }
   function recapLink(e){
-    if(!recaps[e.id]) return "";
-    var seen = prefs.watched[e.id], label = seen ? "Résumé déjà vu, le revoir" : RECAP_LABEL;
+    if(!recapOf(e)) return "";
+    var seen = prefs.watched[e.id], label = seen ? "Résumé déjà vu, le revoir" : spoils(e) ? "Voir le résumé" : RECAP_LABEL;
     return '<a class="reveal'+(seen ? ' watched' : '')+'" data-recap="'+e.id+'" href="'+recaps[e.id].url+'" target="_blank" rel="noopener" aria-label="'+label+' : '+esc(lineOf(e))+'" title="'+label+'">'+(seen ? icon(CHECK) : icon(PLAY,"full"))+'</a>';
   }
   // Une vidéo de toute la journée compte pour tous ses matchs.
@@ -1806,7 +1817,7 @@
       return isEnabled(e) && e.day>=since && e.day<=today && (e.status==="finished" && (e.result || recaps[e.id]) || isOver(e) && e.day<today);
     })).reverse();
     // Les vidéos d'abord : c'est ce qui se rattrape.
-    past = past.filter(function(e){ return recaps[e.id]; }).concat(past.filter(function(e){ return !recaps[e.id]; }));
+    past = past.filter(hasRecap).concat(past.filter(function(e){ return !hasRecap(e); }));
     function recapList(title, cls, events){
       events = events.slice(0, 15);
       return events.length ? '<h2 class="section">'+title+allScoresButton(events)+'</h2><div class="recaps '+cls+'">'+events.map(recapCard).join("")+'</div>' : "";
@@ -2038,7 +2049,7 @@
   function resultGroup(day, key, events, whole){
     var id = day+" "+key, kept = events;
     if(!whole && !state.openGroups[id] && events.length>GROUP_MAX+1){
-      var weight = function(e){ return (isFollowed(e) ? 4 : 0)+(isBig(e) ? 2 : 0)+(recaps[e.id] ? 1 : 0); };
+      var weight = function(e){ return (isFollowed(e) ? 4 : 0)+(isBig(e) ? 2 : 0)+(hasRecap(e) ? 1 : 0); };
       var best = events.slice().sort(function(a,b){ return weight(b)-weight(a); }).slice(0, GROUP_MAX);
       kept = events.filter(function(e){ return best.indexOf(e)>=0; });
     }
@@ -2049,7 +2060,7 @@
   function resultList(){
     var query = readQuery(state.resultQuery, true), words = query.words;
     var found = chronological(playedEvents().filter(function(e){
-      return (!state.resultSport || e.sport===state.resultSport) && (!state.resultComp || e.competition===state.resultComp) && (!state.resultVideo || recaps[e.id]) && (!state.resultTodo || recaps[e.id] && !prefs.watched[e.id]) && (!state.resultMine || isFollowed(e)) &&
+      return (!state.resultSport || e.sport===state.resultSport) && (!state.resultComp || e.competition===state.resultComp) && (!state.resultVideo || hasRecap(e)) && (!state.resultTodo || hasRecap(e) && !prefs.watched[e.id]) && (!state.resultMine || isFollowed(e)) &&
         query.day(e) && matches(words, searchable(e));
     }));
     var filtered = !!(state.resultSport || state.resultVideo || state.resultTodo || state.resultMine || query.any);
@@ -2919,13 +2930,14 @@
       }).join("")+meetingsHtml(met) : '')+'</div>';
   }
   function sheetHtml(e){
-    var d = duelLines(e, true), t = shownTitle(e), masked = isMasked(e), channels = channelsOf(e), recap = e.status==="finished" && recaps[e.id], more = masked ? {stage:"", note:""} : detailsOf(e), stage = t.stage || more.stage;
+    var d = duelLines(e, true), t = shownTitle(e), masked = isMasked(e), channels = channelsOf(e), recap = e.status==="finished" && recapOf(e), more = masked ? {stage:"", note:""} : detailsOf(e), stage = t.stage || more.stage;
     var html = '<div class="sheet-head" '+paint(e.sport, e.competition, isDone(e))+'><div class="line"><span>'+compLabel(e)+(stage ? ", "+esc(stage) : "")+'</span>'+
       '<button class="round-btn" id="closeSheet" aria-label="Fermer">'+icon(CLOSE)+'</button></div>'+
       '<h2'+longClass(e)+'>'+d.html+'</h2><p>'+(isOn(e) ? 'En cours<br>' : isOver(e) ? 'Résultat à venir<br>' : '')+(d.result || d.detail ? (d.result || esc(cap(d.detail)))+(/<\/span>$/.test(d.result) ? '' : '<br>') : '')+whenText(e, longDate)+(e.venue && !masked ? '<br>'+esc(e.venue) : '')+'</p></div><div class="sheet-body">';
     if(masked && !hasScore(e)) html += '<button class="main-btn soft" data-unmask="'+e.id+'">'+icon(EYE)+'Afficher l\'affiche</button><p class="note">Elle est masquée parce qu\'elle dévoile qui s\'est qualifié.</p>';
     if(hasScore(e)) html += '<button class="main-btn soft" data-reveal="'+e.id+'">'+(scoreShown(e) ? icon(EYE_OFF)+"Masquer le résultat" : icon(EYE)+"Afficher le résultat")+'</button>';
-    if(recap) html += '<a class="main-btn" data-recap="'+e.id+'" href="'+recap.url+'" target="_blank" rel="noopener">'+icon(PLAY,"full")+(prefs.watched[e.id] ? "Revoir le résumé sans spoil" : RECAP_LABEL)+'</a><p class="note">Vidéo de « '+esc(recap.source)+' », sans le résultat dans le titre.'+(recap.journee ? " "+WHOLE_ROUND : "")+'</p><button class="link-btn" data-watched="'+e.id+'">'+(prefs.watched[e.id] ? "Marquer comme pas encore vu" : "Marquer comme déjà vu")+'</button>';
+    if(recap) html += '<a class="main-btn" data-recap="'+e.id+'" href="'+recap.url+'" target="_blank" rel="noopener">'+icon(PLAY,"full")+(prefs.watched[e.id] ? "Revoir le résumé" : "Voir le résumé")+(recap.score ? "" : " sans spoil")+'</a><p class="note">Vidéo de « '+esc(recap.source)+(recap.score ? " »." : " », sans le résultat dans le titre.")+''+(recap.journee ? " "+WHOLE_ROUND : "")+'</p><button class="link-btn" data-watched="'+e.id+'">'+(prefs.watched[e.id] ? "Marquer comme pas encore vu" : "Marquer comme déjà vu")+'</button>';
+    else if(e.status==="finished" && spoils(e)) html += '<p class="note">Un résumé vidéo est disponible. Son titre donne le score : affichez le résultat pour le voir.</p>';
     if(e.status!=="finished" && !isOver(e)){
       html += channels.list.map(function(b){ return channelLink(b, "main-btn", "Regarder sur "); }).join("");
       if(!channels.list.length) html += '<p class="note">Diffuseur en France pas encore connu.</p>';
@@ -3363,7 +3375,7 @@
     return callPush("PUT", "/abonnement", {adresse:sub.endpoint, p256dh:sub.keys.p256dh, auth:sub.keys.auth, regles:{
       delais:n.delays, equipes:n.teams ? prefs.teams : [], competitions:n.comps,
       pilotes:n.teams ? riddenComps(ridden) : [], coupees:off, evenements:n.events,
-      importants:n.important, matin:n.morning, resumes:n.recap, silence:n.quiet, masque:prefs.hideScores, vus:Object.keys(prefs.seen).slice(-300)
+      importants:n.important, matin:n.morning, resumes:n.recap, horaires:n.times, silence:n.quiet, masque:prefs.hideScores, vus:Object.keys(prefs.seen).slice(-300)
     }});
   }
   var syncTimer = 0;
@@ -3475,7 +3487,8 @@
     }).join("")+'</div>';
     var side = '<h2 class="section">Autres notifications</h2><div class="panel">'+
       line("morning", "Programme du jour à 9 h", "Une seule notification, avec la liste de vos matchs de la journée. Rien les jours sans match.")+
-      line("recap", "Résumé vidéo en ligne", "Quand la vidéo d\'un de vos matchs joués vient de sortir. Le message ne dit pas le résultat.")+'</div>';
+      line("recap", "Résumé vidéo en ligne", "Quand la vidéo d\'un de vos matchs joués vient de sortir. Le message ne dit pas le résultat.")+
+      line("times", "Horaire fixé ou changé", "Pour vos équipes et sportifs, et les matchs réglés depuis leur fiche.")+'</div>';
     side += '<h2 class="section">La nuit</h2><div class="panel">'+
       line("quiet", "Silence de minuit à 8 h", "Sauf pour un match que vous avez réglé depuis sa fiche.")+'</div>';
     side += '<h2 class="section">Cet appareil</h2><button class="wide-btn" id="notifTest" style="margin-top:0">Envoyer une notification d\'essai</button><button class="wide-btn" id="notifOff">Couper les notifications</button>'+message;
