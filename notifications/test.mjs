@@ -6,6 +6,7 @@ import {actionsALancer, aEnvoyer, aParis, depuisParis, fenetre, horairesAEnvoyer
 import {chiffre, depuisBase64url, versBase64url} from "./push.js";
 import {compOf, oneLine} from "./partage.js";
 import "./test-synchro.mjs";
+import "./test-direct.mjs";
 
 const match = (id, plus) => ({id, sport:"rugby", competition:"top14", title:"Stade Toulousain – RC Toulon (J14)", date:"2027-01-02", time:"21:05", status:"upcoming", ...plus});
 const regles = plus => nettoie({delais:[15], equipes:["rugby::Stade Toulousain"], ...plus});
