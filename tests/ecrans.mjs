@@ -414,6 +414,46 @@ test("le gagnant est en gras, seulement quand le résultat est affiché", async 
   assert.deepEqual(erreurs, []);
 });
 
+test("aucun nom en gras avant la fin du match, puis le gagnant seul", async t => {
+  // Les noms affichés en gras (graisse lue à l'écran), partout dans la page et dans la fiche ouverte.
+  const gras = page => page.locator("#main, #sheet").evaluateAll(zones => zones.flatMap(z =>
+    [...z.querySelectorAll(".hero h2 .duel, .duel > span:first-child, .row .name, .step, .step *, .side > span:first-child")]
+      .filter(x => x.textContent.trim() && getComputedStyle(x).fontWeight>=600).map(x => x.firstChild.textContent)));
+  const pilote = (n, order) => ({order, athlete:{displayName:n, shortName:n.replace(/^(\S)\S* /, "$1. ")}});
+  let fini = false;
+  const direct = url => {
+    const statut = fini ? etat("STATUS_FINAL", "post", {period:2}) : etat("STATUS_SECOND_HALF", "in", {period:2, displayClock:"60'"});
+    if(url.includes("rugby/270559")) return espn(statut, ["Stade Toulousain", "20"], ["Toulon", "7"]);
+    if(url.includes("racing/f1")) return {events:[{id:"77", competitions:[{type:{abbreviation:"Race"}, status:statut, competitors:["Max Verstappen", "Oscar Piastri", "George Russell"].map((n, i) => pilote(n, i+1))}]}]};
+  };
+  const ajout = [LIGNE, {...LIGNE, id:"evt-f1-77-course", sport:"f1", competition:"f1", title:"Formule 1 — Course, GP : Qatar"}];
+  for(const ecran of [TELEPHONE, PC]){
+    const course = ecran===PC ? ["M. Verstappen"] : []; // sur téléphone, un jour chargé, la course n'est pas dans la liste
+    fini = false;
+    const {page, erreurs} = await ouvre(t, ecran, {quand:"2027-01-02T17:20:00+01:00", ajout, direct});
+    await page.locator('.hero [data-reveal="essai"]').waitFor();
+    assert.deepEqual(await gras(page), []); // rien d'affiché
+    await page.locator('.hero [data-reveal="essai"]').click();
+    assert.match(await page.locator(".hero").innerText(), /20 – 7/);
+    if(course.length){
+      await page.locator('.row [data-reveal="evt-f1-77-course"]').click();
+      assert.match(await page.locator("#main").innerText(), /M\. Verstappen/);
+    }
+    assert.deepEqual(await gras(page), []); // score du direct affiché : mener n'est pas gagner
+    await page.locator('.hero [data-open="essai"]').click();
+    await page.locator("#sheet h2 .duel").first().waitFor();
+    assert.deepEqual(await gras(page), []);
+    await page.locator("#closeSheet").click();
+    fini = true;
+    await plusTard(page, "2027-01-02T18:20:00+01:00");
+    await page.locator('.row [data-open="essai"] .won').first().waitFor();
+    assert.deepEqual([...new Set(await gras(page))].sort(), [...course, "Stade Toulousain"]);
+    await page.locator('[data-reveal="essai"]').first().click();
+    assert.deepEqual([...new Set(await gras(page))], course); // masqué de nouveau
+    assert.deepEqual(erreurs, []);
+  }
+});
+
 test("podium et combats : une ligne chacun, les commentaires dans la fiche", async t => {
   const joue = {venue:"Salle", date:"2027-01-02", time:"08:00", status:"finished", important:true};
   const {page, erreurs} = await ouvre(t, TELEPHONE, {ajout:[
@@ -629,7 +669,8 @@ test("moto : l'affiche est la course du Grand Prix, ses séances dessous", async
 });
 
 test("réglages : état des sources, en panne puis rétabli", async t => {
-  const {page, contexte, erreurs, texte} = await ouvre(t, TELEPHONE);
+  // Le service de notifications répond : sinon « injoignable » chasse parfois le message attendu.
+  const {page, erreurs, texte} = await ouvre(t, TELEPHONE, {direct:url => url.endsWith("/etat") && {pannes:{}}});
   await page.route("**/etat.json*", r => r.fulfill({json:{pannes:{MotoGP:"2027-01-01"}, saisons:{"rugby::top14":"2026-06-27"}}}));
   await page.reload();
   await page.locator("#main .hero").waitFor();
