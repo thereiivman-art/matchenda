@@ -388,6 +388,14 @@
   }
   .search input:focus{ outline:2px solid var(--ink); }
   .search input::placeholder{ color:var(--muted); font-weight:500; }
+  .narrow{ max-width:560px; }
+  .code-input{
+    width:100%; height:60px; margin-bottom:10px; border:none; border-radius:14px; appearance:none; -webkit-appearance:none; text-align:center;
+    background:var(--surface); color:var(--ink); font:700 26px 'Barlow', system-ui, sans-serif; letter-spacing:.08em; font-variant-numeric:tabular-nums;
+  }
+  .code-input:focus{ outline:2px solid var(--ink); }
+  .code-input::placeholder{ color:var(--muted); opacity:.6; }
+  .link-code{ display:block; margin:4px 0 8px; font-size:44px; line-height:1.1; font-weight:700; letter-spacing:.06em; font-variant-numeric:tabular-nums; user-select:all; -webkit-user-select:all; }
   .wide-btn{ width:100%; min-height:48px; margin-top:10px; border-radius:14px; background:var(--surface); font-weight:700; text-align:center; }
 
   /* ---------- Résultats : une ligne serrée par match, rangée par jour puis par compétition ---------- */
@@ -1081,8 +1089,9 @@
       dataMode = "live";
       metaInfo = {updatedAt:data.updatedAt};
       state.events = data.events.map(function(e){ return normalizeEvent(e.id, e); });
-      Object.keys(prefs.seen).forEach(function(id){ if(!eventById(id.replace(/^t:/, ""))) delete prefs.seen[id]; });
-      Object.keys(prefs.watched).forEach(function(id){ if(!eventById(id)) delete prefs.watched[id]; });
+      // Un vieux calendrier, relu hors ligne, ne connaît pas encore ce qui a été vu sur un autre appareil.
+      if(!offline) Object.keys(prefs.seen).forEach(function(id){ if(!eventById(id.replace(/^t:/, ""))) delete prefs.seen[id]; });
+      if(!offline) Object.keys(prefs.watched).forEach(function(id){ if(!eventById(id)) delete prefs.watched[id]; });
       refresh();
       openSharedEvent();
     }).catch(function(err){
@@ -1146,11 +1155,13 @@
 
   function savePrefs(){
     try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); }catch(e){}
+    if(link){ saveLink(); linkSoon(); }
     applyColors(); // l'ordre et le choix des compétitions décident des nuances
     if(notifOn()) syncSoon();
   }
 
   var prefs = loadPrefs();
+  var link = loadLink(); // groupe d'appareils reliés, ou null (voir « Appareils reliés »)
 
   // Couleurs proposées pour un sport ; un sélecteur permet toutes les autres.
   var COLORS = [["#D3202F","Rouge"],["#C2410C","Orange"],["#FFC21A","Jaune"],["#8CCB3F","Vert clair"],["#0B7A3E","Vert"],["#0A7688","Bleu canard"],
@@ -1254,6 +1265,7 @@
     calView: prefs.calView, // "day", "week", "month", ou un nombre de mois : "3", "6", "12"
     notifSport: null,    // notifications : sport déplié
     openSport: null,     // réglages : sport dont on voit les compétitions
+    linkFromWelcome: false, // « Relier mes appareils » ouvert depuis l'écran de bienvenue
     confirmReset: false
   };
 
@@ -1548,7 +1560,8 @@
   var revealed = {}; // {id: affiché ou non}, seulement les matchs touchés
   function hasScore(e){ return !!e.result && isDone(e); }
   function scoreShown(e){ return !!e.result && (e.id in revealed ? revealed[e.id] : !prefs.hideScores); }
-  function setAllScores(shown){ prefs.hideScores = !shown; revealed = {}; formShown = {}; ficheShown = {}; state.openTables = {}; savePrefs(); }
+  function hideAgain(){ revealed = {}; formShown = {}; ficheShown = {}; state.openTables = {}; } // ce qui avait été dévoilé un par un
+  function setAllScores(shown){ prefs.hideScores = !shown; hideAgain(); savePrefs(); }
   // Pour le titre d'une liste qui contient des résultats : tout afficher ou tout masquer.
   function allScoresButton(events){
     var scored = events.filter(hasScore);
@@ -3216,7 +3229,7 @@
   // Première ouverture : trois étapes, qu'on retrouve toutes dans les réglages.
   function renderWelcome(){
     var step = state.welcomeStep, sports = enabledSports(), html;
-    if(step===0) html = '<p class="lead">Touchez les sports qui ne vous intéressent pas pour les retirer.</p><div class="picks">'+orderedSports().map(function(s){
+    if(step===0) html = '<p class="lead">Touchez les sports qui ne vous intéressent pas pour les retirer.</p><button class="link-btn" data-go="link" style="margin:-12px 0 6px -8px; text-align:left">Reprendre les réglages d\'un autre appareil</button><div class="picks">'+orderedSports().map(function(s){
         var on = prefs.enabledSports[s.id];
         return '<button data-sport-switch="'+s.id+'" aria-pressed="'+on+'"'+(on ? ' '+paint(s.id) : '')+'>'+s.label+(on ? icon(CHECK) : '')+'</button>';
       }).join("")+'</div>';
@@ -3233,6 +3246,7 @@
     html += '<div class="setting"><div><b>Thème</b></div><div class="themes" role="group" aria-label="Thème">'+[["auto","Auto"],["light","Clair"],["dark","Sombre"]].map(function(t){
       return '<button data-theme-choice="'+t[0]+'" aria-pressed="'+(window.matchendaTheme.get()===t[0])+'">'+t[1]+'</button>';
     }).join("")+'</div></div></div>'+installSection();
+    html += '<h2 class="section">Mes appareils</h2><button class="wide-btn" data-go="link" style="margin-top:0">'+(link ? (link.devices>1 ? link.devices+" appareils reliés" : "Terminer de relier mes appareils") : "Relier mon téléphone et mon ordinateur")+'</button>';
     html += '<h2 class="section">Notifications</h2><button class="wide-btn" data-go="notif">'+(notifOn() ? "Régler les notifications" : "Recevoir des notifications")+'</button>';
     if(!wide.matches) html += '<button class="wide-btn" data-go="rules">Les règles de chaque sport</button>';
     html += '<h2 class="section">Mes équipes et sportifs</h2>'+(prefs.teams.length ? teamList(prefs.teams.slice().sort(byName), true)
@@ -3253,7 +3267,7 @@
       }).join("")+'</div>';
       return item+'</div>';
     }).join("")+'</div>';
-    var end = '<button class="wide-btn" id="reset">'+(state.confirmReset ? "Toucher encore pour tout réinitialiser" : "Réinitialiser les réglages")+'</button>';
+    var end = '<button class="wide-btn" id="reset">'+(state.confirmReset ? "Toucher encore pour tout réinitialiser"+(link && link.devices>1 ? ", sur tous vos appareils" : "") : "Réinitialiser les réglages")+'</button>';
     end += '<button class="wide-btn" id="checkUpdate"><span aria-live="polite">Vérifier les mises à jour</span></button>';
     end += '<p class="foot">L\'appli se met à jour toute seule. '+(metaInfo && metaInfo.updatedAt ? 'Calendrier mis à jour le '+fmtUpdated(metaInfo.updatedAt)+'. ' : '')+
       'Heures de Paris. Sources : MotoGP, WorldSBK, ESPN (F1, tennis), World Aquatics, LA28, World Rugby, LNR, FFR, UEFA, FFF, UFC, ONE, EPCR, IHF, EHF, Volleyball World.</p>';
@@ -3387,6 +3401,7 @@
     }).then(function(config){
       if(!config){ setPush("none", ""); return; }
       push.url = config.url;
+      syncLink();
       if(!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)){ setPush(ios ? "install" : "unsupported", ""); return; }
       navigator.serviceWorker.addEventListener("message", function(ev){ // notification touchée, appli déjà ouverte
         var hash = ev.data && ev.data.open ? new URL(ev.data.open).hash : "";
@@ -3482,6 +3497,258 @@
     return wide.matches ? cols(main, side) : main+side;
   }
 
+  /* ---------- Appareils reliés ----------
+     Les réglages de plusieurs appareils restent les mêmes, par notifications/synchro.js, sans compte :
+     un appareil affiche un code, l'autre le recopie. Les réglages y sont une liste d'entrées (flat).
+     link.base est la dernière version commune : ce qui en diffère a été changé ici et part au service,
+     qui donne en retour ce qui a changé ailleurs. Restent propres à chaque appareil : le thème, la vue
+     du calendrier, et l'activation des notifications. */
+
+  var LINK_KEY = "matchenda-liaison"; // {key: clé du groupe, device: cet appareil, rev, base, devices: nombre d'appareils}
+  // Ce qui s'écrit à l'écran : code affiché, code en cours de saisie, groupe trouvé en attente d'un choix, dernier retour.
+  var linkUi = {code:"", typed:"", found:null, message:"", busy:false};
+  function loadLink(){
+    try{ var l = JSON.parse(localStorage.getItem(LINK_KEY)); return l && l.key && l.base ? l : null; }catch(e){ return null; }
+  }
+  function saveLink(){
+    try{ if(link) localStorage.setItem(LINK_KEY, JSON.stringify(link)); else localStorage.removeItem(LINK_KEY); }catch(e){}
+  }
+
+  // Ensembles : {préfixe: celui des réglages où une entrée est cochée, oui ou non}.
+  var FLAGS = {s:"enabledSports", c:"enabledComps", f:"favComps"}, NOTIF = ["delays", "teams", "important", "morning", "recap", "quiet"];
+  function flat(p){
+    var all = {"r:hideScores":p.hideScores};
+    Object.keys(FLAGS).forEach(function(x){ Object.keys(p[FLAGS[x]]).forEach(function(k){ all[x+":"+k] = !!p[FLAGS[x]][k]; }); });
+    if(p.sportOrder.length) all["r:sportOrder"] = p.sportOrder.slice();
+    Object.keys(p.compOrder).forEach(function(k){ all["o:"+k] = p.compOrder[k].slice(); });
+    Object.keys(p.colors).forEach(function(k){ all["k:"+k] = p.colors[k]; });
+    p.teams.forEach(function(k){ all["t:"+k] = 1; });
+    p.channels.forEach(function(k){ all["h:"+k] = 1; });
+    Object.keys(p.seen).forEach(function(k){ all["v:"+k] = 1; });
+    Object.keys(p.watched).forEach(function(k){ all["w:"+k] = 1; });
+    NOTIF.forEach(function(k){ all["n:"+k] = k==="delays" ? p.notif.delays.slice().sort() : p.notif[k]; });
+    p.notif.comps.forEach(function(k){ all["m:"+k] = 1; });
+    Object.keys(p.notif.events).forEach(function(k){ all["e:"+k] = p.notif.events[k].slice(); });
+    return all;
+  }
+  var FLAT_DEFAULTS = flat(defaultPrefs());
+  function orDefault(value, name){ return value!=null ? value : name in FLAT_DEFAULTS ? FLAT_DEFAULTS[name] : null; }
+  function same(a, b){ return JSON.stringify(a)===JSON.stringify(b); }
+  // Range une entrée reçue ; null : retirée. Une valeur inattendue est ignorée, elle finirait dans la page.
+  function setFlat(name, value){
+    var x = name[0], k = name.slice(2), ids = function(v){ return Array.isArray(v) && v.every(function(i){ return typeof i==="string" && /^[\w-]+$/.test(i); }); };
+    var delays = function(v){ return Array.isArray(v) && v.every(function(d){ return DELAYS.some(function(known){ return known[0]===d; }); }); };
+    if(name[1]!==":" || /[<>"]/.test(k)) return;
+    value = orDefault(value, name);
+    if(FLAGS[x]) prefs[FLAGS[x]][k] = !!value;
+    else if(name==="r:hideScores"){
+      if(prefs.hideScores===(value!==false)) return;
+      prefs.hideScores = value!==false;
+      hideAgain();
+    }
+    else if(name==="r:sportOrder") prefs.sportOrder = ids(value) ? value.slice() : [];
+    else if(x==="o"){ if(ids(value)) prefs.compOrder[k] = value.slice(); else delete prefs.compOrder[k]; }
+    else if(x==="k"){ if(/^#[0-9A-F]{6}$/.test(value)) prefs.colors[k] = value; else delete prefs.colors[k]; }
+    else if(x==="t" || x==="h" || x==="m"){
+      var list = x==="t" ? prefs.teams : x==="h" ? prefs.channels : prefs.notif.comps;
+      if((list.indexOf(k)>=0)!==!!value) flip(list, k);
+    }
+    else if(x==="v" || x==="w"){ var map = x==="v" ? prefs.seen : prefs.watched; if(value) map[k] = 1; else delete map[k]; }
+    else if(x==="n" && NOTIF.indexOf(k)>=0){ if(k!=="delays") prefs.notif[k] = !!value; else if(delays(value)) prefs.notif.delays = value.slice(); }
+    else if(x==="e"){ if(delays(value)) prefs.notif.events[k] = value.slice(); else delete prefs.notif.events[k]; }
+  }
+  // Ce qui a changé ici depuis la dernière version commune.
+  function linkChanges(now){
+    var changes = {};
+    Object.keys(Object.assign({}, now, link.base)).forEach(function(name){
+      var value = name in now ? now[name] : null;
+      if(same(value, orDefault(link.base[name], name))) return;
+      if(value===null && /^[vwe]/.test(name)){ // effacé parce que le match a quitté le calendrier : rien à dire aux autres
+        var e = eventById(name.slice(2).replace(/^t:/, ""));
+        if(!e || name[0]==="e" && isDone(e)) return;
+      }
+      changes[name] = value;
+    });
+    return changes;
+  }
+  function setBase(name, value){ if(value===null && !(name in FLAT_DEFAULTS)) delete link.base[name]; else link.base[name] = value; }
+
+  function callLink(method, path, body, keepalive){
+    if(!push.url) return Promise.reject(new Error("service pas encore connu"));
+    return fetch(push.url+path, {method:method, headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), keepalive:!!keepalive}).then(function(r){
+      if(r.ok) return r.json();
+      var err = new Error("HTTP "+r.status);
+      err.code = r.status;
+      throw err;
+    });
+  }
+
+  var linkTimer = 0, linkBusy = null;
+  function linkSoon(){
+    clearTimeout(linkTimer);
+    linkTimer = setTimeout(function(){ linkTimer = 0; if(link && Object.keys(linkChanges(flat(prefs))).length) syncLink(); }, 800);
+  }
+  // Envoie ce qui a changé ici, reçoit ce qui a changé ailleurs. Donne true une fois tout à jour.
+  function syncLink(keepalive){
+    if(!link || !push.url) return Promise.resolve(false);
+    if(linkBusy) return linkBusy;
+    var mine = link, before = flat(prefs), all = linkChanges(before), sent = {};
+    Object.keys(all).slice(0, 400).forEach(function(name){ sent[name] = all[name]; }); // le reste suit
+    var done = linkBusy = callLink("POST", "/synchro", {cle:mine.key, appareil:mine.device, rev:mine.rev, changements:sent}, keepalive).then(function(answer){
+      linkBusy = null;
+      if(link!==mine) return false; // délié, ou relu depuis un autre onglet
+      var now = flat(prefs), changed = false, devices = link.devices;
+      Object.keys(sent).forEach(function(name){ setBase(name, sent[name]); });
+      Object.keys(answer.entrees).forEach(function(name){
+        var value = answer.entrees[name];
+        setBase(name, value);
+        // Touché ici pendant l'échange : notre valeur reste, et repartira.
+        if(!same(now[name], before[name]) || same(orDefault(value, name), name in now ? now[name] : null)) return;
+        setFlat(name, value);
+        changed = true;
+      });
+      var fresh = link.rev!==answer.rev || devices!==answer.appareils;
+      link.rev = answer.rev;
+      link.devices = answer.appareils;
+      if(linkUi.code && devices && answer.appareils>devices){ linkUi.code = ""; linkUi.message = "C'est fait : vos appareils sont reliés."; }
+      if(changed) savePrefs(); else if(fresh) saveLink();
+      if(changed || devices!==answer.appareils && /^(link|settings)$/.test(state.view)) linkRefresh();
+      return Object.keys(linkChanges(flat(prefs))).length ? syncLink() : true;
+    }).catch(function(err){
+      if(linkBusy===done) linkBusy = null;
+      if(err.code===410 && link===mine){ // groupe effacé du service : les réglages d'ici restent
+        link = null;
+        saveLink();
+        linkUi = {code:"", typed:"", found:null, message:"Cet appareil n'est plus relié. Ses réglages sont gardés, vous pouvez le relier à nouveau.", busy:false};
+        linkRefresh();
+        return false;
+      }
+      throw err;
+    });
+    done.catch(function(err){ console.error("appareils reliés", err); }); // nouvel essai au prochain passage
+    return done;
+  }
+  // Redessine sans gêner une main en train de déplacer une ligne ou de choisir une couleur.
+  function linkRefresh(){
+    var at = document.activeElement;
+    if(document.querySelector(".dragging") || at && at.type==="color") return;
+    refresh(at && at.id && at.id!=="main" ? "#"+at.id : "");
+  }
+
+  function linkStep(message, work){ // un bouton de cet écran : une seule demande à la fois, et un retour lisible
+    if(linkUi.busy) return;
+    linkUi.busy = true; linkUi.message = message;
+    refresh();
+    work().catch(function(err){
+      console.error("appareils reliés", err);
+      if(err.code===410){ syncLink(); return; } // groupe effacé : syncLink délie et l'explique
+      linkUi.message = err.code===404 ? "Ce code n'est pas le bon, ou il a expiré. Demandez-en un nouveau sur l'autre appareil."
+        : err.code===429 ? "Trop de codes essayés. Attendez dix minutes." : "Connexion impossible pour le moment. Réessayez dans un instant.";
+    }).then(function(){ linkUi.busy = false; if(state.view==="link") refresh(); });
+  }
+  function newLink(key){
+    return {key:key, device:Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function(o){ return ("0"+o.toString(16)).slice(-2); }).join(""), rev:0, base:{}, devices:0};
+  }
+  // Affiche un code, une fois les réglages d'ici arrivés au service.
+  function showLinkCode(){
+    linkStep("Préparation du code…", function(){
+      return callLink("POST", "/liaison", link ? {cle:link.key} : {}).then(function(answer){
+        if(!link){ link = newLink(answer.cle); savePrefs(); }
+        return syncLink().then(function(){
+          linkUi.code = answer.code;
+          linkUi.message = "";
+          setTimeout(function(){ if(linkUi.code===answer.code){ linkUi.code = ""; linkUi.message = "Le code a expiré. Demandez-en un autre."; if(state.view==="link") refresh(); } }, answer.duree);
+        });
+      });
+    });
+  }
+  function useLinkCode(){
+    var code = linkUi.typed.replace(/\D/g, "");
+    if(code.length!==8){ linkUi.message = "Le code compte 8 chiffres."; refresh("#linkInput"); return; }
+    linkStep("Vérification…", function(){
+      return callLink("POST", "/liaison/code", {code:code}).then(function(answer){
+        var found = newLink(answer.cle);
+        return callLink("POST", "/synchro", {cle:found.key, appareil:found.device, rev:0, changements:{}}).then(function(all){
+          found.rev = all.rev;
+          found.devices = all.appareils;
+          found.base = all.entrees;
+          linkUi.typed = linkUi.message = "";
+          // Rien à départager si cet appareil n'a pas été réglé, ou s'il l'est déjà pareil.
+          var now = flat(prefs), choices = Object.keys(Object.assign({}, FLAT_DEFAULTS, now, found.base)).filter(function(name){ return !/^[thvwe]/.test(name); });
+          var untouched = choices.every(function(name){ return same(name in now ? now[name] : null, orDefault(null, name)); });
+          var equal = choices.every(function(name){ return same(name in now ? now[name] : null, orDefault(found.base[name], name)); });
+          linkUi.found = found;
+          if(untouched || equal) joinLink(true);
+        });
+      });
+    });
+  }
+  // Équipes, chaînes, matchs vus : ceux des deux appareils. Le reste : d'un seul des deux.
+  function joinLink(theirs){
+    link = linkUi.found;
+    linkUi.found = null;
+    var names = Object.keys(link.base);
+    if(theirs) names = names.concat(Object.keys(flat(prefs)).filter(function(name){ return !/^[thvwe]/.test(name) && !(name in link.base); }));
+    names.forEach(function(name){
+      if(/^[thvwe]/.test(name) ? link.base[name]!=null : theirs) setFlat(name, name in link.base ? link.base[name] : null);
+    });
+    linkUi.message = "C'est fait : vos appareils sont reliés.";
+    savePrefs();
+    syncLink();
+    refresh();
+  }
+  function forgetLink(gone){ callLink("DELETE", "/synchro", {cle:gone.key, appareil:gone.device}).catch(function(err){ console.error("appareils reliés", err); }); }
+  function leaveLink(){
+    forgetLink(link);
+    link = null;
+    saveLink();
+    linkUi.code = "";
+    linkUi.message = "Cet appareil n'est plus relié. Il garde ses réglages.";
+    refresh();
+  }
+
+  document.addEventListener("input", function(ev){ if(ev.target.id==="linkInput") linkUi.typed = ev.target.value; });
+  document.addEventListener("keydown", function(ev){ if(ev.target.id==="linkInput" && ev.key==="Enter") useLinkCode(); });
+  // Retour sur l'appli : ce qui a changé ailleurs. Départ : ce qui n'est pas encore parti.
+  document.addEventListener("visibilitychange", function(){
+    if(!document.hidden) syncLink();
+    else if(linkTimer){ clearTimeout(linkTimer); linkTimer = 0; syncLink(true); }
+  });
+  window.addEventListener("online", function(){ syncLink(); });
+  // Deux appareils ouverts côte à côte se suivent ; plus vite tant qu'un code attend l'autre appareil.
+  var linkTurn = 0;
+  setInterval(function(){ linkTurn++; if(!document.hidden && (linkUi.code || linkTurn%6===0)) syncLink(); }, 5000);
+  // Un autre onglet du même navigateur a changé quelque chose : même version ici.
+  window.addEventListener("storage", function(ev){
+    if(ev.key!==LINK_KEY && !(link && ev.key===STORAGE_KEY)) return;
+    link = loadLink();
+    prefs = loadPrefs();
+    applyColors();
+    linkRefresh();
+  });
+
+  function renderLink(){
+    var message = '<p class="note" role="status" style="margin-top:10px">'+esc(linkUi.message)+'</p>', off = linkUi.busy ? ' disabled' : '';
+    if(push.state==="none" && !push.url) return '<p class="notice">Le service qui relie vos appareils n\'est pas joignable pour le moment. Vos réglages restent enregistrés ici.</p>';
+    if(linkUi.found) return '<p class="lead">Les deux appareils sont réglés différemment. Lesquels garder pour l\'ordre des sports, les compétitions, les couleurs, les notifications et l\'affichage des résultats ?</p>'+
+      '<button class="main-btn" data-link-keep="theirs">Ceux de l\'autre appareil</button><button class="wide-btn" data-link-keep="mine">Ceux de cet appareil</button>'+
+      '<p class="note" style="margin-top:12px">Vos équipes, vos chaînes et vos résumés déjà vus sont réunis dans les deux cas.</p><button class="link-btn" id="linkCancel" style="margin-left:-8px">Annuler</button>';
+    var code = linkUi.code ? '<div class="box" role="status"><b>Code à recopier sur l\'autre appareil</b><span class="link-code">'+linkUi.code.slice(0, 4)+' '+linkUi.code.slice(4)+'</span>'+
+      '<p class="note">Sur l\'autre appareil : Réglages, puis « Relier mon téléphone et mon ordinateur ». Le code sert une seule fois, pendant dix minutes.</p></div>' : '';
+    var local = '<p class="note" style="margin-top:14px">Le thème et l\'activation des notifications restent propres à chaque appareil.</p>';
+    if(link) return (link.devices>1 ? '<p class="notice"><b>'+link.devices+' appareils reliés.</b> Ce que vous changez sur l\'un arrive sur les autres, à leur ouverture ou en moins d\'une minute.</p>'
+        : code ? '' : '<p class="notice">Aucun autre appareil relié pour l\'instant.</p>')+
+      (code ? '<div style="margin-top:12px">'+code+'</div>' : '<button class="wide-btn" id="linkCode"'+off+'>'+(link.devices>1 ? "Ajouter un appareil" : "Obtenir un code")+'</button>')+
+      '<button class="wide-btn" id="linkLeave"'+off+'>Ne plus relier cet appareil</button>'+message+
+      (state.linkFromWelcome && link.devices>1 ? '<button class="main-btn" data-go="home" style="margin-top:12px">Voir les matchs</button>' : '')+local;
+    var safari = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia("(display-mode: standalone)").matches;
+    return '<p class="lead">Réglez Matchenda une seule fois : vos équipes, vos sports, vos chaînes et vos résumés déjà vus se retrouvent sur chaque appareil.</p>'+
+      (safari ? '<p class="notice">Si Matchenda est sur votre écran d\'accueil, faites-le depuis son icône : Safari garde des réglages à part.</p>' : '')+
+      '<h2 class="section">1. Sur le premier appareil</h2><button class="main-btn" id="linkCode"'+off+'>Obtenir un code</button>'+
+      '<h2 class="section">2. Sur le second</h2><input class="code-input" id="linkInput" type="text" inputmode="numeric" autocomplete="off" maxlength="12" enterkeyhint="go" placeholder="1234 5678" aria-label="Code affiché sur l\'autre appareil" value="'+esc(linkUi.typed)+'">'+
+      '<button class="wide-btn" id="linkUse" style="margin-top:0"'+off+'>Relier avec ce code</button>'+message+local;
+  }
+
   /* ---------- Navigation ---------- */
 
   function eventById(id){ return state.events.find(function(e){ return e.id===id; }); }
@@ -3503,13 +3770,14 @@
     document.body.classList.toggle("welcome", welcome);
     if(welcome) bar.innerHTML = (state.welcomeStep ? '<button class="round-btn" id="welcomeBack" aria-label="Étape précédente">'+icon(LEFT)+'</button>' : LOGO)+
       '<h1>'+["Vos sports", "Vos équipes", "Vos chaînes"][state.welcomeStep]+'</h1><small>'+(state.welcomeStep+1)+' sur 3</small><button class="link-btn" id="welcomeSkip">Passer</button>';
+    else if(state.view==="link" && state.linkFromWelcome && !link) bar.innerHTML = '<button class="back" data-go="welcome">'+icon(LEFT)+'Retour</button>';
     else if(/^(team|table)$/.test(state.view) && !depth) bar.innerHTML = '<button class="back" data-go="home">'+icon(LEFT)+'À la une</button>';
-    else if((!wide.matches || /^(team|table)$/.test(state.view)) && depth && /^(search|teams|notif|team|table|rules)$/.test(state.view)) bar.innerHTML = '<button class="back" id="back">'+icon(LEFT)+'Retour</button>';
+    else if((!wide.matches || /^(team|table)$/.test(state.view)) && depth && /^(search|teams|notif|link|team|table|rules)$/.test(state.view)) bar.innerHTML = '<button class="back" id="back">'+icon(LEFT)+'Retour</button>';
     else if(wide.matches && state.view!=="calendar") // pas de retour : la navigation est toujours visible à gauche
-      bar.innerHTML = '<h1>'+(sport ? sport.label : {home:homeTitle, settings:"Réglages", search:"Recherche", teams:"Choisir mes équipes", notif:"Notifications", tables:"Classements", results:"Résultats", rules:"Règles"}[state.view])+'</h1>';
+      bar.innerHTML = '<h1>'+(sport ? sport.label : {home:homeTitle, settings:"Réglages", search:"Recherche", teams:"Choisir mes équipes", notif:"Notifications", link:"Relier mes appareils", tables:"Classements", results:"Résultats", rules:"Règles"}[state.view])+'</h1>';
     else if(state.view==="search") bar.innerHTML = '<button class="back" data-go="home">'+icon(LEFT)+'À la une</button>';
     else if(state.view==="teams" && state.teamsFromMine) bar.innerHTML = '<button class="back" data-go="mine">'+icon(LEFT)+'Mes équipes</button>';
-    else if(state.view==="teams" || state.view==="notif") bar.innerHTML = '<button class="back" data-go="settings">'+icon(LEFT)+'Réglages</button>';
+    else if(state.view==="teams" || state.view==="notif" || state.view==="link") bar.innerHTML = '<button class="back" data-go="settings">'+icon(LEFT)+'Réglages</button>';
     else if(state.view==="calendar") bar.innerHTML = '<h1 class="period'+(calendarTitle().length>13 ? ' long' : '')+'">'+calendarTitle()+'</h1>'+
       '<button class="link-btn" id="today">Aujourd\'hui</button>'+
       '<button class="round-btn" data-month="-1" aria-label="Période précédente">'+icon(LEFT)+'</button><button class="round-btn" data-month="1" aria-label="Période suivante">'+icon(RIGHT)+'</button>';
@@ -3517,7 +3785,7 @@
       (state.view==="home" || sport ? '<button class="round-btn" data-go="search" aria-label="Rechercher">'+icon(SEARCH)+'</button>' : '');
 
     main.innerHTML = offlineNote()+(welcome ? renderWelcome() : sport ? renderSport() : state.view==="calendar" ? renderCalendar() : state.view==="settings" ? renderSettings() : state.view==="tables" ? renderTables() : state.view==="results" ? renderResults() : state.view==="rules" ? renderRules() :
-      state.view==="search" ? renderSearch() : state.view==="teams" ? renderTeams() : state.view==="team" ? renderTeam() : state.view==="table" ? renderTable() : state.view==="notif" ? (wide.matches ? '' : '<h1 class="page-title">Notifications</h1>')+renderNotif() : renderHome());
+      state.view==="search" ? renderSearch() : state.view==="teams" ? renderTeams() : state.view==="team" ? renderTeam() : state.view==="table" ? renderTable() : state.view==="notif" ? (wide.matches ? '' : '<h1 class="page-title">Notifications</h1>')+renderNotif() : state.view==="link" ? (wide.matches ? '' : '<h1 class="page-title">Relier mes appareils</h1>')+'<div class="narrow">'+renderLink()+'</div>' : renderHome());
     var chosen = main.querySelector('.chips [aria-pressed="true"]');
     if(chosen && chosen.offsetLeft+chosen.offsetWidth>chosen.parentNode.clientWidth-64) // 64 : la flèche
       chosen.parentNode.scrollLeft = chosen.offsetLeft-(chosen.parentNode.clientWidth-chosen.offsetWidth)/2;
@@ -3526,7 +3794,7 @@
       var now = box.querySelector("[data-now]");
       if(now) box.scrollLeft = now.offsetLeft-box.offsetLeft-14;
     });
-    var tab = (wide.matches ? {teams:"mine", home:state.mine ? "mine" : "home"} : {sport:"home", search:"home", team:"home", table:"tables", rules:"settings", teams:state.teamsFromMine ? "home" : "settings", notif:"settings"})[state.view] || state.view;
+    var tab = (wide.matches ? {teams:"mine", home:state.mine ? "mine" : "home"} : {sport:"home", search:"home", team:"home", table:"tables", rules:"settings", teams:state.teamsFromMine ? "home" : "settings", notif:"settings", link:"settings"})[state.view] || state.view;
     document.getElementById("sideSports").innerHTML = enabledSports().map(function(s){
       return '<button data-sport="'+s.id+'"'+(s===sport ? ' aria-current="page"' : '')+'><i style="background:'+s.color+'"></i>'+s.label+'</button>';
     }).join("");
@@ -3537,7 +3805,7 @@
 
   // La page est redessinée à chaque action : on rend le focus au même bouton, et sa position aux listes.
   function refresh(selector){
-    if(!selector && document.activeElement && /^(query|teamQuery|resultQuery)$/.test(document.activeElement.id)) selector = "#"+document.activeElement.id;
+    if(!selector && document.activeElement && /^(query|teamQuery|resultQuery|linkInput)$/.test(document.activeElement.id)) selector = "#"+document.activeElement.id;
     var lists = [".yesterday", ".older", ".filters", ".bracket"], lefts = lists.map(function(l){ var list = document.querySelector(l); return list ? list.scrollLeft : 0; });
     render();
     lists.forEach(function(l, i){ var list = document.querySelector(l); if(list) list.scrollLeft = lefts[i]; });
@@ -3607,6 +3875,7 @@
       if(v("data-go")==="search"){ state.query = ""; state.sportLimit = 30; loadExtra(); }
       if(v("data-go")==="results")clearResults();
       if(v("data-go")==="mine") state.mine = true;
+      if(v("data-go")==="link"){ state.linkFromWelcome = state.view==="welcome"; if(!linkUi.code) linkUi.message = ""; }
       if(v("data-go")==="teams"){ state.teamQuery = ""; state.teamsFromMine = state.view==="home"; }
       go(v("data-go")==="mine" ? "home" : v("data-go"));
       focusTab(btn, '[data-go="'+v("data-go")+'"]');
@@ -3677,6 +3946,11 @@
     else if(btn.id==="notifOn") enablePush();
     else if(btn.id==="notifOff") disablePush();
     else if(btn.id==="notifTest") testPush();
+    else if(btn.id==="linkCode") showLinkCode();
+    else if(btn.id==="linkUse") useLinkCode();
+    else if(btn.id==="linkLeave") leaveLink();
+    else if(btn.id==="linkCancel"){ forgetLink(linkUi.found); linkUi.found = null; refresh(); }
+    else if(v("data-link-keep")) joinLink(v("data-link-keep")==="theirs");
     else if(v("data-team-comp")){
       state.teamComp = btn.getAttribute("aria-expanded")==="true" ? "" : v("data-team-comp");
       refresh('[data-team-comp="'+v("data-team-comp")+'"]');

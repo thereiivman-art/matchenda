@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
+import {DatabaseSync} from "node:sqlite";
 import {after, before, test} from "node:test";
+import {Synchro} from "../notifications/synchro.js";
 const {chromium, devices} = createRequire(import.meta.url)("playwright");
 
 const RACINE = new URL("../", import.meta.url);
@@ -355,3 +357,114 @@ test("pilotes suivis sous le podium, et règles de chaque sport", async t => {
   assert.match(await texte(), /Mes chaînes/);
   assert.deepEqual(erreurs, []);
 });
+
+/* ---------- Appareils reliés : le vrai synchro.js, derrière une adresse interceptée ---------- */
+
+function service(){
+  const base = new DatabaseSync(":memory:");
+  const synchro = new Synchro({exec:(requete, ...valeurs) => { const lignes = base.prepare(requete).all(...valeurs); return {toArray:() => lignes}; }});
+  const etat = {coupe:false, demandes:0};
+  etat.branche = async contexte => {
+    await contexte.route("**/notifications.json", r => r.fulfill({json:{url:"https://service.test"}}));
+    await contexte.route("https://service.test/**", r => {
+      if(etat.coupe) return r.abort();
+      etat.demandes++;
+      const q = r.request(), action = q.method() + " " + new URL(q.url()).pathname, entetes = {"Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"Content-Type", "Access-Control-Allow-Methods":"GET, PUT, POST, DELETE"};
+      if(q.method() === "OPTIONS") return r.fulfill({status:204, headers:entetes});
+      const [status, json] = synchro.repond(action, q.postDataJSON() || {}, Date.now()) || [404, {}];
+      return r.fulfill({status, json, headers:entetes});
+    });
+  };
+  return etat;
+}
+async function appareil(t, s, ecran, prefs){
+  const contexte = await navigateur.newContext({...ecran, locale:"fr-FR", timezoneId:"Europe/Paris", serviceWorkers:"block"});
+  t.after(() => contexte.close());
+  await s.branche(contexte);
+  const page = await contexte.newPage(), erreurs = [];
+  page.on("pageerror", e => erreurs.push(e.message));
+  await page.goto(adresse);
+  if(prefs){ await page.evaluate(p => localStorage.setItem("agenda-sportif-prefs-v1", JSON.stringify(p)), prefs); await page.reload(); }
+  await page.locator("#main *").first().waitFor();
+  const lis = () => page.evaluate(() => JSON.parse(localStorage.getItem("agenda-sportif-prefs-v1")));
+  // Ce que fait un retour sur l'appli.
+  const revient = async () => { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await page.waitForTimeout(400); };
+  const ouvreLien = async () => { await page.locator('#tabbar [data-go="settings"]').click(); await page.locator('#main [data-go="link"]').click(); };
+  const code = async () => { await page.locator("#linkCode").click(); return (await page.locator(".link-code").innerText()); };
+  const saisit = async c => { await page.fill("#linkInput", c); await page.locator("#linkUse").click(); };
+  return {page, contexte, erreurs, lis, revient, ouvreLien, code, saisit};
+}
+const regles = p => ({equipes:[...p.teams].sort(), chaines:[...p.channels].sort(), masque:p.hideScores, tennis:p.enabledSports.tennis, ordre:p.sportOrder});
+
+test("appareils reliés : un PC neuf reprend le téléphone, puis chacun suit l'autre", async t => {
+  const s = service();
+  const tel = await appareil(t, s, TELEPHONE, {...PREFS, sportOrder:["rugby", "moto"], enabledSports:{tennis:false}, hideScores:false, colors:{rugby:"#1456D9"}, calView:"week"});
+  const pc = await appareil(t, s, PC);
+  await tel.ouvreLien();
+  const code = await tel.code();
+  assert.match(code, /^\d{4} \d{4}$/);
+  assert.ok(await tel.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await pc.page.locator('[data-go="link"]').click(); // depuis l'écran de bienvenue
+  await pc.saisit("0000 0000");
+  await pc.page.getByText("Ce code n'est pas le bon").waitFor();
+  await pc.saisit(code);
+  await pc.page.getByText("2 appareils reliés").waitFor();
+  const a = await tel.lis(), b = await pc.lis();
+  assert.deepEqual(regles(b), regles(a));
+  assert.equal(b.colors.rugby, "#1456D9");
+  assert.equal(b.calView, "month"); // propre à l'appareil
+  await tel.page.getByText("2 appareils reliés").waitFor({timeout:8000}); // le téléphone l'apprend seul
+
+  // Deux changements différents, chacun de son côté : les deux restent.
+  await pc.page.locator('#tabbar [data-go="settings"]').first().click();
+  await pc.page.locator('#main [data-sport-switch="volley"]').click();
+  await tel.page.locator('#tabbar [data-go="settings"]').click();
+  await tel.page.locator('#main [data-channel="canal"]').click();
+  await pc.page.waitForTimeout(1300);
+  await pc.revient(); await tel.revient();
+  for(const x of [await tel.lis(), await pc.lis()]){
+    assert.equal(x.enabledSports.volley, false);
+    assert.deepEqual(x.channels, []);
+  }
+  // Au repos, rien ne tourne en boucle.
+  const avant = s.demandes;
+  await pc.page.waitForTimeout(1500);
+  assert.ok(s.demandes - avant <= 2);
+
+  // Hors ligne : le changement part au retour du réseau.
+  s.coupe = true;
+  await tel.page.locator('#main [data-sport-switch="boxe"]').click();
+  await tel.page.waitForTimeout(1200);
+  s.coupe = false;
+  await tel.revient(); await pc.revient();
+  assert.equal((await pc.lis()).enabledSports.boxe, false);
+
+  // Délié, le PC garde ses réglages et ne suit plus.
+  await pc.ouvreLien();
+  await pc.page.locator("#linkLeave").click();
+  await pc.page.getByText("n'est plus relié").waitFor();
+  await tel.page.locator('#main [data-sport-switch="boxe"]').click();
+  await tel.page.waitForTimeout(1200);
+  await pc.revient();
+  assert.equal((await pc.lis()).enabledSports.boxe, false);
+  assert.deepEqual([...tel.erreurs, ...pc.erreurs], []);
+});
+
+for(const [garde, masque, sport] of [["theirs", true, "moto"], ["mine", false, "rugby"]]){
+  test(`appareils reliés : deux appareils déjà réglés, on garde « ${garde} »`, async t => {
+    const s = service(), vu = evenements.slice(0, 2).map(e => e.id);
+    const tel = await appareil(t, s, TELEPHONE, {...PREFS, sportOrder:["moto"], seen:{[vu[0]]:1}});
+    const pc = await appareil(t, s, PC, {teams:["rugby::Ulster"], channels:["dazn"], hideScores:false, sportOrder:["rugby"], seen:{[vu[1]]:1}});
+    await tel.ouvreLien(); await pc.ouvreLien();
+    await pc.saisit(await tel.code());
+    await pc.page.locator(`[data-link-keep="${garde}"]`).click();
+    await pc.page.getByText("2 appareils reliés").waitFor();
+    await pc.page.waitForTimeout(300);
+    await tel.revient();
+    const a = await tel.lis(), b = await pc.lis();
+    assert.deepEqual(regles(a), regles(b));
+    assert.deepEqual(regles(b), {equipes:["handball::France", "rugby::Stade Toulousain", "rugby::Ulster"], chaines:["canal", "dazn"], masque, tennis:true, ordre:[sport]});
+    for(const x of [a, b]) assert.deepEqual(Object.keys(x.seen).sort(), [...vu].sort());
+    assert.deepEqual([...tel.erreurs, ...pc.erreurs], []);
+  });
+}

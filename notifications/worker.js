@@ -1,10 +1,12 @@
 /* Service de notifications de Matchenda (Cloudflare Workers, offre gratuite).
    Chaque minute, il compare le calendrier en ligne aux réglages de chaque appareil abonné.
-   Il ne garde que l'adresse de notification de l'appareil et ses réglages.
+   Il garde l'adresse de notification de l'appareil et ses réglages, et les réglages communs
+   des appareils reliés entre eux (synchro.js).
    Mis en ligne par .github/workflows/notifications.yml. */
 import {DurableObject} from "cloudflare:workers";
 import {actionsALancer, aEnvoyer, aParis, fenetre, nettoie, resumesAEnvoyer} from "./choix.js";
 import {envoie, nouvellesCles} from "./push.js";
+import {Synchro} from "./synchro.js";
 
 const RELECTURE = 10 * 60000;   // le calendrier est relu toutes les 10 minutes
 const ATTENTE_ESSAI = 3000;     // le temps de fermer l'appli et de verrouiller le téléphone (l'appli annonce 3 secondes)
@@ -18,7 +20,9 @@ export class Service extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS abonnes (adresse TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, regles TEXT, essai INTEGER DEFAULT 0)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS envois (adresse TEXT, cle TEXT, quand INTEGER, PRIMARY KEY (adresse, cle))");
+    this.reglages = new Synchro(this.sql);
   }
+  synchro(action, demande){ return this.reglages.repond(action, demande, Date.now()); }
 
   async cles(){
     let cles = await this.ctx.storage.get("cles");
@@ -154,6 +158,10 @@ export default {
       const texte = await requete.text();
       demande = texte.length <= 60000 && JSON.parse(texte);
     }catch(e){ /* traité juste après */ }
+    if(/^(POST|DELETE) \/(liaison|liaison\/code|synchro)$/.test(action)){
+      const faite = demande && typeof demande === "object" && await service(env).synchro(action, demande);
+      return faite ? reponse(...faite) : reponse(400);
+    }
     const permis = a => typeof a === "string" && a.length < 1000 && (SERVICES.test(a) || (!!env.SERVICE_D_ESSAI && a.startsWith(env.SERVICE_D_ESSAI)));
     if(!demande || !permis(demande.adresse)) return reponse(400);
 
