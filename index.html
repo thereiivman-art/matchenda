@@ -1688,13 +1688,14 @@
     ligue1:"soccer/fra.1", ldc:"soccer/uefa.champions", "ligue-nations":"soccer/uefa.nations", "cdm-foot":"soccer/fifa.world",
     f1:"racing/f1", ufc:"mma/ufc", pfl:"mma/pfl",
     "open-australie":"tennis/atp", "roland-garros":"tennis/atp", wimbledon:"tennis/atp", "us-open":"tennis/atp",
-    motogp:"@moto", moto2:"@moto", moto3:"@moto", "mondial-hand":"@hand", "euro-hand":"@hand",
+    motogp:"@moto", moto2:"@moto", moto3:"@moto", "mondial-hand":"@hand", "euro-hand":"@hand", "jo-hand":"@hand",
+    "mondial-volley":"@volley", "euro-volley":"@volley", vnl:"@volley", "jo-volley":"@volley",
     lec:"@lol", lcs:"@lol", lck:"@lol", lpl:"@lol", worlds:"@lol"
   };
   var LIVE_CUPS = [[/carabao/i, "eng.league_cup"], [/^FA cup/i, "eng.fa"], [/copa del rey/i, "esp.copa_del_rey"], [/coupe de france/i, "fra.coupe_de_france"],
     [/coppa italia/i, "ita.coppa_italia"], [/pokal/i, "ger.dfb_pokal"]];
-  // Secondes entre deux lectures. Le tennis pèse 150 ko à chaque fois ; au hand, la source limite le nombre de lectures.
-  var LIVE_EVERY = {tennis:180, handball:300};
+  // Secondes entre deux lectures. Le tennis pèse 150 ko à chaque fois ; au hand et au volley, la source limite le nombre de lectures.
+  var LIVE_EVERY = {tennis:180, handball:300, volley:300};
   function liveEvery(e){ return LIVE_EVERY[e.sport] || 30; }
 
   function liveUrl(e){
@@ -1837,16 +1838,19 @@
     live.result = live.bouts.map(function(b){ return b.names.join(" – "); }).join(" ; ");
     return live;
   }
-  // Notre service : [{noms, score ou null, fini, texte}].
+  // Notre service : [{noms, score ou null, fini, texte}], au volley avec les points de chaque set.
   function liveRelay(e, data, names){
     var found = null;
     (data.matchs || []).forEach(function(m){
-      var order = liveOrder(e, m.noms, names);
-      if(order && !found) found = {over:m.fini, result:m.score ? (order>0 ? m.score : m.score.slice().reverse()).join(" – ") : "", text:m.texte || "", spoil:!!m.spoil};
+      var order = liveOrder(e, m.noms, names), side = genderOf(e);
+      if(!order || found || side && "femmes" in m && m.femmes!==(side==="f")) return;
+      function pair(p, sign){ return (order>0 ? p : p.slice().reverse()).join(sign); }
+      var sets = (m.sets || []).map(function(p){ return pair(p, "-"); }).join(" ");
+      found = {over:m.fini, result:m.score ? pair(m.score, " – ")+(sets ? " ("+sets+")" : "") : "", text:m.texte || "", spoil:!!m.spoil};
     });
     return found;
   }
-  var LIVE_READERS = {rugby:liveMatch, football:liveMatch, f1:liveF1, moto:liveMoto, tennis:liveTennis, mma:liveFights, esport:liveRelay, handball:liveRelay};
+  var LIVE_READERS = {rugby:liveMatch, football:liveMatch, f1:liveF1, moto:liveMoto, tennis:liveTennis, mma:liveFights, esport:liveRelay, handball:liveRelay, volley:liveRelay};
 
   function liveHtml(e, duel, whole){
     var live = lives[e.id];

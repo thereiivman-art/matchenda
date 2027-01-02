@@ -13,7 +13,7 @@ NATIONS = {
     "Afrique du Sud": "South Africa", "Albanie": "Albania", "Algérie": "Algeria", "Allemagne": "Germany", "Andorre": "Andorra",
     "Angleterre": "England", "Arabie saoudite": "Saudi Arabia", "Argentine": "Argentina", "Arménie": "Armenia", "Australie": "Australia",
     "Autriche": "Austria", "Azerbaïdjan": "Azerbaijan", "Bahreïn": "Bahrain", "Belgique": "Belgium", "Biélorussie": "Belarus",
-    "Bosnie-Herzégovine": "Bosnia-Herzegovina", "Brésil": "Brazil", "Bulgarie": "Bulgaria", "Cap-Vert": "Cape Verde", "Chili": "Chile",
+    "Bosnie-Herzégovine": "Bosnia-Herzegovina", "Brésil": "Brazil", "Bulgarie": "Bulgaria", "Cameroun": "Cameroon", "Cap-Vert": "Cape Verde", "Chili": "Chile",
     "Chine": "China", "Chypre": "Cyprus", "Colombie": "Colombia", "Corée du Sud": "South Korea", "Croatie": "Croatia",
     "Danemark": "Denmark", "Écosse": "Scotland", "Égypte": "Egypt", "Espagne": "Spain", "Estonie": "Estonia",
     "États-Unis": "United States", "Finlande": "Finland", "Géorgie": "Georgia", "Grèce": "Greece", "Groenland": "Greenland",
@@ -21,10 +21,10 @@ NATIONS = {
     "Irlande du Nord": "Northern Ireland", "Islande": "Iceland", "Israël": "Israel", "Italie": "Italy", "Japon": "Japan",
     "Koweït": "Kuwait", "Lettonie": "Latvia", "Lituanie": "Lithuania", "Macédoine du Nord": "North Macedonia", "Malte": "Malta",
     "Maroc": "Morocco", "Mexique": "Mexico", "Moldavie": "Moldova", "Monténégro": "Montenegro", "Norvège": "Norway",
-    "Nouvelle-Zélande": "New Zealand", "Pays de Galles": "Wales", "Pays-Bas": "Netherlands", "Pologne": "Poland",
-    "RD Congo": "DR Congo", "Roumanie": "Romania", "Saint-Marin": "San Marino", "Sénégal": "Senegal", "Serbie": "Serbia",
+    "Nouvelle-Zélande": "New Zealand", "Pays de Galles": "Wales", "Pays-Bas": "Netherlands", "Pologne": "Poland", "Porto Rico": "Puerto Rico",
+    "RD Congo": "DR Congo", "République dominicaine": "Dominican Republic", "Roumanie": "Romania", "Russie": "Russia", "Saint-Marin": "San Marino", "Sénégal": "Senegal", "Serbie": "Serbia",
     "Slovaquie": "Slovakia", "Slovénie": "Slovenia", "Suède": "Sweden", "Suisse": "Switzerland", "Tchéquie": "Czechia",
-    "Tunisie": "Tunisia", "Turquie": "Türkiye",
+    "Thaïlande": "Thailand", "Tunisie": "Tunisia", "Turquie": "Türkiye",
 }
 AUTRES = {"Tchéquie": ["Czech Republic"], "Turquie": ["Turkey"], "États-Unis": ["USA"], "Bosnie-Herzégovine": ["Bosnia and Herzegovina"],
           "Irlande": ["Ireland"]}
@@ -33,7 +33,7 @@ AUTRES = {"Tchéquie": ["Czech Republic"], "Turquie": ["Turkey"], "États-Unis":
 def noms():
     nations = {nom: [anglais, *AUTRES.get(nom, [])] for nom, anglais in NATIONS.items()}
     return {"rugby": {n: a for n, a in EQUIPES["rugby"].items() if a}, "football": {**nations, **{n: a for n, a in EQUIPES["football"].items() if a}},
-            "handball": {n: a for n, a in nations.items() if n in NATIONS_HAND.values()}}
+            "handball": {n: a for n, a in nations.items() if n in NATIONS_HAND.values()}, "volley": nations}
 
 
 def texte():

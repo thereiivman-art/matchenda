@@ -169,7 +169,7 @@ test("direct : une prolongation ne se dit qu'avec le score, un match reporté ne
   assert.match(await reporte.texte(), /en cours/);
 });
 
-test("direct : F1, moto, tennis, MMA et LoL", async t => {
+test("direct : F1, moto, tennis, MMA, LoL, hand et volley", async t => {
   const pilote = (n, order) => ({order, athlete:{displayName:n, shortName:n.replace(/^(\S)\S* /, "$1. ")}});
   const combat = (id, date, a, b, status, gagnant) => ({id, date, status, competitors:[a, b].map((n, i) => ({order:i+1, winner:i===gagnant, athlete:{displayName:n}}))});
   const jeux = (...v) => v.map(([value, winner]) => ({value, winner}));
@@ -183,10 +183,13 @@ test("direct : F1, moto, tennis, MMA et LoL", async t => {
       combat("2", "B", "Diego Ferreira", "MarQuel Mederos", etat("STATUS_IN_PROGRESS", "in", {period:3})),
       combat("3", "B", "Steve Garcia", "Yair Rodriguez", etat("STATUS_SCHEDULED", "pre", {period:0}))]}]},
     "direct/moto":{categorie:"MotoGP", seance:"RAC", jour:"2027-01-02", fini:false, pilotes:["Marc MARQUEZ", "Fabio QUARTARARO", "Jorge MARTIN"]},
-    "direct/lol":{matchs:[{noms:["Fnatic", "Karmine Corp"], score:[0, 1], fini:false, texte:"manche 2", spoil:false}]}
+    "direct/lol":{matchs:[{noms:["Fnatic", "Karmine Corp"], score:[0, 1], fini:false, texte:"manche 2", spoil:false}]},
+    "direct/hand":{matchs:[{noms:["Kuwait", "France"], femmes:true, score:[1, 2], fini:false, texte:""}, {noms:["Kuwait", "France"], femmes:false, score:[9, 17], fini:false, texte:"mi-temps"}]},
+    "direct/volley":{matchs:[{noms:["France", "Turkey"], femmes:true, score:[2, 1], fini:false, texte:"4e set", spoil:true, sets:[[25, 23], [20, 25], [25, 19], [3, 1]]}]}
   };
   const ajout = [["evt-f1-77-course", "f1", "f1", "Formule 1 — Course, GP : Qatar"], ["evt-tennis-5", "tennis", "open-australie", "Carlos Alcaraz – Jannik Sinner (Open d'Australie, finale messieurs)"],
-    ["ufc", "mma", "ufc", "UFC Fight Night — Rodríguez vs. Garcia"], ["moto", "moto", "motogp", "MotoGP — Course, GP : Qatar"], ["lol", "esport", "lec", "LEC Hiver 2027 — Karmine Corp – Fnatic"]]
+    ["ufc", "mma", "ufc", "UFC Fight Night — Rodríguez vs. Garcia"], ["moto", "moto", "motogp", "MotoGP — Course, GP : Qatar"], ["lol", "esport", "lec", "LEC Hiver 2027 — Karmine Corp – Fnatic"],
+    ["hand", "handball", "mondial-hand", "France – Koweït (Mondial hommes, groupe C)"], ["volley", "volley", "vnl", "France – Turquie (Ligue des Nations femmes)"]]
     .map(([id, sport, competition, title]) => ({...LIGNE, id, sport, competition, title}));
   const {page, erreurs} = await ouvre(t, PC, {quand:"2027-01-02T16:30:00+01:00", ajout, direct:url => sources[Object.keys(sources).find(s => url.includes(s))]});
   const voit = async id => {
@@ -210,6 +213,11 @@ test("direct : F1, moto, tennis, MMA et LoL", async t => {
   [avant, apres] = await voit("lol");
   assert.match(avant, /manche 2/);
   assert.match(apres, /Karmine Corp 1 Fnatic 0/);
+  [avant, apres] = await voit("hand");
+  assert.match(apres, /mi-temps.*France 17 Koweït 9/);
+  [avant, apres] = await voit("volley");
+  assert.doesNotMatch(avant, /4e set/);
+  assert.match(apres, /4e set.*France 2 Turquie 1/);
   assert.deepEqual(erreurs, []);
 });
 
