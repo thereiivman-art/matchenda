@@ -1,4 +1,4 @@
-{"updatedAt":"2027-01-01T16:29:33+01:00","events":[
+{"updatedAt":"2027-01-02T16:26:09+01:00","events":[
 {"id": "evt-01", "sport": "football", "competition": "ldc", "title": "Real Madrid – Inter Milan", "venue": "Santiago Bernabéu, Madrid", "date": "2026-09-08", "time": "21:00", "status": "finished", "result": "2 – 1", "important": true},
 {"id": "evt-03", "sport": "football", "competition": "ldc", "title": "Napoli – Arsenal", "venue": "Stadio Maradona, Naples", "date": "2026-09-09", "time": "18:45", "status": "finished", "result": "0 – 1", "important": true},
 {"id": "evt-02", "sport": "football", "competition": "ldc", "title": "Paris Saint-Germain – Slovan Bratislava", "venue": "Parc des Princes, Paris", "date": "2026-09-09", "time": "21:00", "status": "finished", "result": "6 – 1", "important": false},
@@ -224,7 +224,7 @@
 {"id": "evt-t14-j13-mhr-bay", "sport": "rugby", "competition": "top14", "title": "Montpellier HR – Aviron Bayonnais", "venue": "Septeo Stadium, Montpellier", "date": "2026-12-27", "time": "16:00", "status": "finished", "result": "27 – 13", "important": false},
 {"id": "evt-t14-j13-usap-lyo", "sport": "rugby", "competition": "top14", "title": "USA Perpignan – LOU Rugby", "venue": "Stade Aimé-Giral, Perpignan", "date": "2026-12-27", "time": "16:00", "status": "finished", "result": "17 – 15", "important": false},
 {"id": "evt-t14-j13-rcv-sr", "sport": "rugby", "competition": "top14", "title": "RC Vannes – Stade Rochelais", "venue": "Stade de la Rabine, Vannes", "date": "2026-12-27", "time": "16:00", "status": "finished", "result": "32 – 30", "important": false},
-{"id": "evt-t14-j14-sr-pau", "sport": "rugby", "competition": "top14", "title": "Stade Rochelais – Section Paloise (J14)", "venue": "Stade Marcel-Deflandre, La Rochelle", "date": "2027-01-02", "time": "14:30", "status": "upcoming", "important": false},
+{"id": "evt-t14-j14-sr-pau", "sport": "rugby", "competition": "top14", "title": "Stade Rochelais – Section Paloise (J14)", "venue": "Stade Marcel-Deflandre, La Rochelle", "date": "2027-01-02", "time": "14:30", "status": "finished", "important": false, "result": "34 – 31"},
 {"id": "evt-t14-j14-sfp-cas", "sport": "rugby", "competition": "top14", "title": "Stade Français Paris – Castres Olympique (J14)", "venue": "Stade Jean-Bouin, Paris", "date": "2027-01-02", "time": "16:35", "status": "upcoming", "important": false},
 {"id": "evt-t14-j14-lyo-r92", "sport": "rugby", "competition": "top14", "title": "LOU Rugby – Racing 92 (J14)", "venue": "Matmut Stadium de Gerland, Lyon", "date": "2027-01-02", "time": "16:35", "status": "upcoming", "important": false},
 {"id": "evt-t14-j14-cle-rcv", "sport": "rugby", "competition": "top14", "title": "ASM Clermont – RC Vannes (J14)", "venue": "Stade Marcel-Michelin, Clermont-Ferrand", "date": "2027-01-02", "time": "16:35", "status": "upcoming", "important": false},
