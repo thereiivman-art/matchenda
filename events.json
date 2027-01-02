@@ -1,4 +1,4 @@
-{"updatedAt":"2027-01-02T18:46:27+01:00","events":[
+{"updatedAt":"2027-01-02T18:56:08+01:00","events":[
 {"id": "evt-01", "sport": "football", "competition": "ldc", "title": "Real Madrid – Inter Milan", "venue": "Santiago Bernabéu, Madrid", "date": "2026-09-08", "time": "21:00", "status": "finished", "result": "2 – 1", "important": true},
 {"id": "evt-03", "sport": "football", "competition": "ldc", "title": "Napoli – Arsenal", "venue": "Stadio Maradona, Naples", "date": "2026-09-09", "time": "18:45", "status": "finished", "result": "0 – 1", "important": true},
 {"id": "evt-02", "sport": "football", "competition": "ldc", "title": "Paris Saint-Germain – Slovan Bratislava", "venue": "Parc des Princes, Paris", "date": "2026-09-09", "time": "21:00", "status": "finished", "result": "6 – 1", "important": false},
@@ -1144,7 +1144,7 @@
 {"id": "evt-l1-401876372", "sport": "football", "competition": "ligue1", "title": "FC Lorient – Lille OSC", "venue": "Stade du Moustoir - Yves Allainmat, Lorient", "date": "2026-12-13", "time": "15:00", "status": "finished", "important": false, "result": "2 – 0"},
 {"id": "evt-l1-401876369", "sport": "football", "competition": "ligue1", "title": "Stade Rennais – AS Monaco", "venue": "Roazhon Park, Rennes", "date": "2026-12-13", "time": "17:15", "status": "finished", "important": false, "result": "4 – 2"},
 {"id": "evt-l1-401876368", "sport": "football", "competition": "ligue1", "title": "Olympique Lyonnais – Olympique de Marseille", "venue": "Groupama Stadium, Lyon", "date": "2026-12-13", "time": "20:45", "status": "finished", "important": true, "result": "1 – 2"},
-{"id": "evt-l1-401876367", "sport": "football", "competition": "ligue1", "title": "Stade Brestois – Olympique de Marseille", "venue": "Stade Francis-Le Blé, Brest", "date": "2027-01-02", "time": "17:00", "status": "upcoming", "important": false},
+{"id": "evt-l1-401876367", "sport": "football", "competition": "ligue1", "title": "Stade Brestois – Olympique de Marseille", "venue": "Stade Francis-Le Blé, Brest", "date": "2027-01-02", "time": "17:00", "status": "finished", "important": false, "result": "2 – 1"},
 {"id": "evt-l1-401876363", "sport": "football", "competition": "ligue1", "title": "AS Monaco – OGC Nice", "venue": "Stade Louis II, Monaco", "date": "2027-01-02", "time": "21:00", "status": "upcoming", "important": false},
 {"id": "evt-l1-401876364", "sport": "football", "competition": "ligue1", "title": "FC Lorient – AJ Auxerre", "venue": "Stade du Moustoir - Yves Allainmat, Lorient", "date": "2027-01-02", "time": "21:00", "status": "upcoming", "important": false},
 {"id": "evt-l1-401876361", "sport": "football", "competition": "ligue1", "title": "Toulouse FC – Angers SCO", "venue": "Stadium Municipal de Toulouse", "date": "2027-01-02", "time": "21:00", "status": "upcoming", "important": false},
