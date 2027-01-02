@@ -185,24 +185,28 @@
   .hero .open{ position:absolute; inset:0; border-radius:18px; }
   .hero > *:not(.open){ position:relative; pointer-events:none; }
   .hero a, .hero .act{ pointer-events:auto !important; }
-  .hero .comp{ font-size:14px; font-weight:700; }
-  .hero h2, .sheet-head h2{ font:italic 800 41px/38px var(--title); margin:10px 0 8px; overflow-wrap:break-word; }
-  .hero h2.long, .sheet-head h2.long{ font-size:34px; line-height:33px; }
+  /* Police du texte, sans gras ni italique, dans tout l'encadré : demande de Xavier. */
+  .hero, .hero .channel, .hero .sessions b, .hero .count b{ font-weight:500; }
+  .hero .comp{ font-size:14px; }
+  .hero h2, .sheet-head h2{ margin:10px 0 8px; overflow-wrap:break-word; }
+  .hero h2{ font-size:29px; line-height:35px; font-weight:500; }
+  .sheet-head h2{ font:italic 800 41px/38px var(--title); }
+  .hero h2.long{ font-size:25px; line-height:31px; }
+  .sheet-head h2.long{ font-size:34px; line-height:33px; }
   .hero h2 span, .sheet-head h2 span{ display:block; }
   .hero .low{ margin-top:auto; }
-  .hero .when{ font-size:15px; font-weight:600; }
+  .hero .when{ font-size:15px; }
   .hero .foot-line{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px; margin-top:12px; }
   .hero .channels{ margin-top:0; }
   .hero .reveal{ pointer-events:auto; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:12px; border:2px solid currentColor; }
-  .hero .live-result{ margin-bottom:10px; font-size:15px; font-weight:600; }
+  .hero .live-result{ margin-bottom:10px; font-size:15px; }
   .hero .winner{ color:inherit; }
-  .hero .sessions{ display:flex; flex-wrap:wrap; gap:2px 14px; margin-bottom:12px; font-size:14px; font-weight:600; }
-  .hero .sessions b{ font-weight:700; }
-  .hero .count{ margin-left:auto; text-align:right; white-space:nowrap; font-size:15px; font-weight:700; line-height:18px; }
-  .hero .count b{ display:block; font:italic 800 58px/50px var(--title); padding-right:3px; }
+  .hero .sessions{ display:flex; flex-wrap:wrap; gap:2px 14px; margin-bottom:12px; font-size:14px; }
+  .hero .count{ margin-left:auto; text-align:right; white-space:nowrap; font-size:15px; line-height:18px; }
+  .hero .count b{ display:block; font-size:42px; line-height:46px; }
   @media (max-width:359px){
     .hero .count{ font-size:13px; line-height:16px; }
-    .hero .count b{ font-size:48px; line-height:42px; }
+    .hero .count b{ font-size:36px; line-height:40px; }
   }
   .channels{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .channel{
@@ -215,7 +219,7 @@
   .recap{ flex:none; width:250px; border-radius:14px; background:var(--surface); overflow:hidden; display:flex; flex-direction:column; }
   .recap .top{ padding:6px 12px; font-size:13px; font-weight:700; }
   .recap .match{ display:flex; }
-  .recap .names{ display:block; flex:1; min-width:0; min-height:58px; padding:10px 4px 10px 12px; font-weight:700; }
+  .recap .names{ display:block; flex:1; min-width:0; min-height:58px; padding:10px 4px 10px 12px; font-weight:500; }
   .recap .reveal{ flex:none; width:44px; min-height:44px; display:flex; align-items:center; justify-content:center; color:var(--ink-soft); }
   /* Onglet Mes équipes : un bloc par équipe ou pilote suivi. */
   .followed{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap:0 24px; align-items:start; margin-top:-18px; }
@@ -226,12 +230,11 @@
   .followed a.reveal{ display:none; } /* le résumé est dans la fiche */
   .followed + .wide-btn{ margin-top:24px; }
   .duel{ display:flex; justify-content:space-between; gap:10px; }
-  /* Résultat affiché : le gagnant en gras, l'autre plus fin ; un nul n'a que des noms fins. */
-  .duel.lost{ font-weight:500; color:var(--ink-soft); }
+  /* Aucun nom en gras, sauf le gagnant d'un match terminé dont le résultat est affiché. */
+  .duel.lost{ color:var(--ink-soft); }
   .duel.won, .winner{ font-weight:700; }
   .winner{ color:var(--ink); }
-  .free-result:has(.winner, .step){ font-weight:500; }
-  .step{ display:block; }
+  .step{ display:block; font-weight:500; }
   .step .rank{ display:inline-block; min-width:17px; margin-right:3px; }
   .step .heart{ color:var(--accent); }
   .sheet-head .step .heart{ color:inherit; }
@@ -240,7 +243,8 @@
   .step small{ display:block; margin-left:17px; font-size:14px; font-weight:500; line-height:18px; }
   a.reveal.watched{ color:var(--muted); opacity:.75; }
   .sheet-head .duel.lost{ color:inherit; }
-  .sheet-head .duel.won{ font-weight:800; }
+  .hero h2 .duel, .sheet-head h2 .duel{ display:flex; font-weight:500; }
+  .sheet-head h2 .duel.won{ font-weight:800; }
   .sheet-head .winner{ color:inherit; }
   .free-result{ display:block; margin-top:4px; font-weight:600; color:var(--ink-soft); }
 
@@ -259,7 +263,7 @@
   .row .chan{ flex:none; margin-left:auto; display:inline-flex; align-items:center; gap:3px; }
   .row .chan.mine, .row .chan.free{ color:var(--ink); }
   .row .chan .ic{ width:13px; height:13px; stroke-width:2.5; }
-  .row .name{ font-weight:700; font-size:16px; }
+  .row .name{ font-weight:500; font-size:16px; }
   .row .when{ font-size:14px; color:var(--ink-soft); }
   .row .star{ align-self:center; padding-right:12px; color:var(--gold); display:flex; }
   .row .hit{ flex:1; min-width:0; display:flex; align-items:stretch; }
@@ -341,7 +345,8 @@
   .played{ border-radius:14px; background:var(--surface); overflow:hidden; }
   .played .line-row{ align-items:center; gap:12px; padding:9px 14px; margin-top:-1px; }
   .played .line-row > div{ flex:1; min-width:0; }
-  .played .who{ font-weight:700; }
+  .played .who{ font-weight:500; }
+  .played .who.winner{ font-weight:700; }
   .played small{ display:block; font-size:13px; color:var(--muted); }
   .rows + .played, .rows + .standing{ margin-top:8px; }
   .standing caption small{ display:block; font-size:13px; font-weight:500; color:var(--muted); }
@@ -366,7 +371,7 @@
   .side{ display:flex; justify-content:space-between; gap:8px; font-size:14px; font-weight:500; }
   .side > span:first-child{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .side > span + span{ flex:none; }
-  .side.won, .side.mine{ font-weight:700; }
+  .side.won{ font-weight:700; }
   .side.mine{ color:var(--accent); }
   .open-tie{ padding:0; overflow:hidden; }
   .round + .round .open-tie{ overflow:visible; }
@@ -417,7 +422,7 @@
   .group h3 i{ flex:none; width:13px; height:13px; border-radius:4px; }
   .lines{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(340px, 100%), 1fr)); column-gap:24px; }
   .line-row{ display:flex; align-items:stretch; min-width:0; border-top:1px solid var(--line-soft); }
-  .line-row .hit{ flex:1; min-width:0; min-height:50px; padding:6px 8px 6px 12px; display:flex; flex-direction:column; justify-content:center; font-weight:600; line-height:19px; }
+  .line-row .hit{ flex:1; min-width:0; min-height:50px; padding:6px 8px 6px 12px; display:flex; flex-direction:column; justify-content:center; font-weight:500; line-height:19px; }
   .line-row .heart{ color:var(--accent); }
   .line-row .heart .ic{ width:12px; height:12px; margin-left:5px; vertical-align:-1px; }
   .line-row .free-result{ margin-top:0; font-size:14px; }
@@ -507,7 +512,7 @@
   .week-day{ display:flex; align-items:baseline; gap:6px; padding:4px 8px; border-bottom:2px solid var(--line); font-weight:700; color:var(--muted); }
   .week-day b{ font:italic 800 28px/32px var(--title); color:var(--ink); }
   .week-day.today{ border-color:var(--ink); }
-  .week-card{ border-radius:12px; background:var(--surface); overflow:hidden; font-size:14px; font-weight:700; line-height:18px; }
+  .week-card{ border-radius:12px; background:var(--surface); overflow:hidden; font-size:14px; font-weight:500; line-height:18px; }
   .week-card > button:first-child{ display:block; width:100%; }
   .week-card .top{ display:block; padding:2px 9px; font:italic 800 18px/22px var(--title); }
   .week-card .body{ display:block; padding:7px 9px 9px; }
@@ -539,7 +544,6 @@
   @media (prefers-reduced-motion: reduce){ .overlay, .sheet{ transition:none; } }
   .sheet-head{ padding:8px 16px 20px; }
   .sheet-head .line{ display:flex; align-items:center; justify-content:space-between; font-weight:700; }
-  .sheet-head h2 .duel{ display:flex; }
   .sheet-head p{ font-weight:600; }
   .sheet-head .to-fiche{ font:inherit; min-height:44px; margin:-3px 0; }
   .sheet-head .to-fiche .ic{ width:22px; height:22px; margin-left:4px; stroke-width:3; vertical-align:-1px; }
@@ -560,7 +564,7 @@
   .form li{ display:flex; align-items:center; gap:9px; margin-top:8px; }
   .form li > span:not(.score){ flex:1; min-width:0; }
   .form li > small{ flex:none; }
-  .form .score{ flex:none; min-width:52px; font-weight:700; }
+  .form .score{ flex:none; min-width:52px; }
   .form b{ flex:none; width:24px; height:24px; border-radius:50%; font-size:13px; line-height:24px; text-align:center; background:var(--line-soft); color:var(--ink); }
   .form b.V{ background:var(--on); color:#FFFFFF; }
   .form b.D{ background:#C22335; color:#FFFFFF; }
@@ -676,11 +680,11 @@
     .update{ left:256px; right:24px; bottom:24px; }
 
     .hero{ min-height:0; padding:18px 24px; }
-    .hero h2{ font-size:54px; line-height:50px; margin:6px 0 4px; }
-    .hero h2.long{ font-size:46px; line-height:43px; }
+    .hero h2{ font-size:38px; line-height:46px; margin:6px 0 4px; }
+    .hero h2.long{ font-size:34px; line-height:42px; }
     .hero .comp, .hero .when, .hero .count{ font-size:17px; }
     .hero .count{ margin-top:-60px; line-height:20px; }
-    .hero .count b{ font-size:88px; line-height:76px; }
+    .hero .count b{ font-size:64px; line-height:70px; }
     .recaps{ display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); margin:0; padding:0; overflow:visible; }
     .recap{ width:auto; }
     .recaps.older .recap:nth-child(n+10){ display:none; }
@@ -733,10 +737,10 @@
   }
   @media (min-width:1000px) and (max-width:1249px){
     .cell .tags > span{ font-size:13px; }
-    .hero h2{ font-size:44px; line-height:41px; }
-    .hero h2.long{ font-size:36px; line-height:34px; }
+    .hero h2{ font-size:32px; line-height:39px; }
+    .hero h2.long{ font-size:27px; line-height:33px; }
     .hero .count{ margin-top:0; }
-    .hero .count b{ font-size:76px; line-height:64px; }
+    .hero .count b{ font-size:54px; line-height:60px; }
   }
 </style>
 </head><body>
@@ -1663,7 +1667,7 @@
     if(!duel && /^1\. /.test(e.result)) return podiumHtml(e, whole);
     if(/^(mma|boxe)$/.test(e.sport)) return e.result.split(/ ; (?![^(]*\))/).map(function(text, i){ return fightHtml(text, duel && !i, whole); }).join("");
     var m = !duel && e.result.match(/^(.+?)(?= (?:remporte|gagne|vainqueur) )/);
-    return m ? '<b class="winner">'+esc(m[1])+'</b>'+esc(e.result.slice(m[0].length)) : esc(e.result);
+    return m ? '<span class="step"><b class="winner">'+esc(m[1])+'</b>'+esc(e.result.slice(m[0].length))+'</span>' : esc(e.result);
   }
   // « 1. M. Márquez — 2. D. Moreira (après pénalités) — 3. J. Martin — Aprilia championne »
   function podiumHtml(e, whole){
@@ -1674,7 +1678,7 @@
       var followed = mine.some(function(p){ return p.place===Number(m[1]); });
       mine = mine.filter(function(p){ return p.place!==Number(m[1]); });
       var notes = whole ? [m[3], m[4]].filter(Boolean).map(function(n){ return '<small>'+esc(cap(n))+'</small>'; }).join("") : "";
-      return '<span class="step"><span class="rank">'+m[1]+'</span>'+(m[1]==="1" ? '<b class="winner">'+esc(m[2])+'</b>' : esc(m[2]))+(followed ? heart : '')+notes+'</span>';
+      return '<span class="step"><span class="rank">'+m[1]+'</span>'+(m[1]==="1" && !isOn(e) ? '<b class="winner">'+esc(m[2])+'</b>' : esc(m[2]))+(followed ? heart : '')+notes+'</span>';
     });
     // Sous le podium, les pilotes suivis qui n'y sont pas.
     return steps.concat(mine.map(function(p){
@@ -1701,7 +1705,10 @@
   function fightHtml(text, titled, whole){
     text = cap(text.replace(/^(en )?(co-main|co-feature|undercard)( :|,) /, ""));
     var m = text.match(/^(.+?) (bat|gagne)(?: (.+?))??(?: \(((?:[^()]|\([^()]*\))*)\))?((?:,| et | — ).*)?$/);
-    if(!m) return '<span class="step">'+esc(text)+'</span>';
+    if(!m){
+      m = text.match(/^(.+?)(?= (?:conserve|garde|remporte) )/); // « Reis conserve son titre face à Oliveira »
+      return '<span class="step">'+(m ? '<b class="winner">'+esc(m[1])+'</b>' : '')+esc(text.slice(m ? m[1].length : 0))+'</span>';
+    }
     var how = (m[4] || "").replace(/,? (cartes )?\d+-\d+.*$/, "");
     if(!whole) return titled && how ? '<span class="step">'+esc(cap(how))+'</span>' : '<span class="step"><b class="winner">'+esc(m[1])+'</b> '+m[2]+(m[3] ? ' '+esc(m[3]) : '')+(how ? ', '+esc(how) : '')+'</span>';
     return '<span class="step"><b class="winner">'+esc(m[1])+'</b>'+esc(text.slice(m[1].length))+'</span>';
@@ -2030,10 +2037,10 @@
   function heroCard(e){
     var n = daysUntil(e), channels = channelsOf(e), timed = hasTime(e);
     var left = n===0 ? todayWord(e) : n===1 ? "demain" : (timed && !e.night ? DOW_LONG[dayOf(e).getDay()]+", " : "")+"dans "+n+" jours";
-    var d = duelLines(e), score = scoreShown(e) && !d.result && scoreOf(e).replace(/ \(.*/, "");
+    var t = shownTitle(e), d = duelLines(e), score = scoreShown(e) && !d.result && scoreOf(e).replace(/ \(.*/, "");
     var count = e.status==="live" ? "<b>Direct</b>" : score ? "<b>"+score+"</b>"+(onMinute(e) || liveWord(e)) : isOn(e) ? onTile(e) : (timed ? "<b>"+e.time+"</b>" : "")+left;
     return '<section class="hero" '+paint(e.sport, e.competition)+'><button class="open" data-open="'+e.id+'" aria-label="Voir la fiche : '+esc(lineOf(e))+'"></button>'+
-      '<div class="comp">'+compLabel(e)+'</div><h2'+longClass(e)+'>'+shownTitle(e).lines.map(function(l){ return '<span>'+esc(l)+'</span>'; }).join("")+'</h2>'+
+      '<div class="comp">'+compLabel(e)+'</div><h2'+longClass(e)+'>'+t.lines.map(function(l){ return '<span'+(t.duel ? ' class="duel"' : '')+'>'+esc(l)+'</span>'; }).join("")+'</h2>'+
       (d.result || d.detail ? '<div class="live-result">'+(d.result || esc(d.detail))+'</div>' : '')+sessionsLine(e)+
       '<div class="low"><div class="when">'+(timed ? cap(dateText(e, longDate)) : whenText(e, longDate))+'</div><div class="foot-line">'+
       (channels.list.length ? '<div class="channels">'+channelLink(channels.list[0], "channel", "")+'</div>' : '')+revealButton(e)+'<div class="count">'+count+'</div></div></div></section>';
@@ -2626,16 +2633,18 @@
   /* Issue d'un match pour une équipe : "V", "N", "D", ou "" si le résultat ne le dit pas.
      « 3 – 1 », mais aussi « Gen.G gagne 3 – 0 », « Lopes bat Oliveira (KO) » ou « G2 3 – 0 ». */
   function outcome(e, key){
-    var keys = teamKeys(e), at = keys.indexOf(key), m = (e.result || "").match(/^(\d+) – (\d+)/);
-    if(!isDone(e) || !e.result || keys.length!==2 || at<0) return "";
+    // Match fini dont seul le direct donne le score, en attendant le résultat publié : il compte aussi.
+    var bout = !e.result && lives[e.id] && (lives[e.id].bouts || [])[0], result = bout ? (bout.over && bout.won ? bout.names.join(" bat ") : "") : scoreOf(e);
+    var keys = teamKeys(e), at = keys.indexOf(key), m = result.match(/^(\d+) – (\d+)/);
+    if(!isDone(e) && !isOver(e) || !result || keys.length!==2 || at<0) return "";
     if(m && m[1]!==m[2]) return Number(m[1+at])>Number(m[2-at]) ? "V" : "D";
     if(m){
-      var shots = e.result.match(/(\d+) ?[-–] ?(\d+) t\.a\.b/); // « 1 – 1 (4-3 t.a.b.) »
+      var shots = result.match(/(\d+) ?[-–] ?(\d+) t\.a\.b/); // « 1 – 1 (4-3 t.a.b.) »
       if(shots && shots[1]!==shots[2]) return Number(shots[1+at])>Number(shots[2-at]) ? "V" : "D";
-      return /t\.a\.b/.test(e.result) ? "" : "N";
+      return /t\.a\.b/.test(result) ? "" : "N";
     }
     // Le résultat dit « Joshua » ou « Natalia Silva » quand l'affiche dit « Anthony Joshua » ou « Silva ».
-    var text = fold(e.result)+" ", names = keys.map(function(k){ return fold(teamName(k)); }), subject = text.split(/ (?:bat|gagne) /)[0];
+    var text = fold(result)+" ", names = keys.map(function(k){ return fold(teamName(k)); }), subject = text.split(/ (?:bat|gagne) /)[0];
     var wins = names.map(function(n){
       return text.indexOf(n+" ")===0 || text.indexOf(n.split(" ").slice(0, 2).join(" ")+" ")===0 || subject!==text && (n.endsWith(subject) || subject.endsWith(n));
     });
@@ -2686,7 +2695,7 @@
     var matches = extra && extra.tennis[teamName(key)] || [];
     return !matches.length ? "" : '<div class="lines played">'+matches.map(function(m){
       var other = keyOf("tennis", m[3]), name = esc(m[3]);
-      return '<div class="line-row">'+outcomeBadge(m[4])+'<div><span class="who">'+(other ? ficheButton(other, name) : name)+'</span><span class="free-result">'+esc(m[5])+'</span><small>'+esc([m[1], m[2], shortDate(new Date(m[0]+"T00:00:00")).replace(/^\S+ /, "")].filter(Boolean).join(", "))+'</small></div></div>';
+      return '<div class="line-row">'+outcomeBadge(m[4])+'<div><span class="who'+(m[4]==="D" ? ' winner' : '')+'">'+(other ? ficheButton(other, name) : name)+'</span><span class="free-result">'+esc(m[5])+'</span><small>'+esc([m[1], m[2], shortDate(new Date(m[0]+"T00:00:00")).replace(/^\S+ /, "")].filter(Boolean).join(", "))+'</small></div></div>';
     }).join("")+'</div>';
   }
 
@@ -2772,7 +2781,7 @@
   function fightRow(sportId, c){
     var other = keyOf(sportId, c[1]), name = esc(c[1]), day = new Date(c[0]+"T00:00:00");
     var how = cap(c[3] || "")+(c[4] && !/^(décision|sans décision)/.test(c[3]) ? ", round "+c[4] : "");
-    return '<div class="line-row">'+(c[2]==="X" ? '<b aria-label="Sans décision" role="img">–</b>' : outcomeBadge(c[2]))+'<div><span class="who">'+(other ? ficheButton(other, name) : name)+'</span>'+
+    return '<div class="line-row">'+(c[2]==="X" ? '<b aria-label="Sans décision" role="img">–</b>' : outcomeBadge(c[2]))+'<div><span class="who'+(c[2]==="D" ? ' winner' : '')+'">'+(other ? ficheButton(other, name) : name)+'</span>'+
       (how ? '<span class="free-result">'+esc(how)+'</span>' : '')+(c[5] ? '<small class="belt">'+esc(cap(c[5]))+'</small>' : '')+'<small>'+dayNumber(day)+" "+MONTHS_SHORT[day.getMonth()]+" "+day.getFullYear()+'</small></div></div>';
   }
   function fighterSheet(key, head, coming, done, shown, eye){
@@ -3257,7 +3266,7 @@
     return '<div class="box form"><div class="t">'+title+'<button class="eye-btn" data-form="'+e.id+'" aria-label="'+label+'" title="'+label+'">'+icon(shown ? EYE_OFF : EYE)+'</button></div>'+
       (shown ? forms.map(function(f){
         return '<h3>'+esc(teamName(f.key))+(f.place ? ' <small>'+esc(f.place)+'</small>' : '')+'</h3>'+(f.last.length ? '<ul>'+f.last.map(function(l){
-          return '<li><b class="'+l.sign+'" role="img" aria-label="'+words[l.sign]+'">'+l.sign+'</b><span class="score">'+l.score+'</span><span>'+esc(l.against)+(l.more ? ' <small>'+esc(l.more)+'</small>' : '')+'</span><small>'+shortDate(dayOf(l.event)).replace(/^\S+ /, "")+'</small></li>';
+          return '<li><b class="'+l.sign+'" role="img" aria-label="'+words[l.sign]+'">'+l.sign+'</b><span class="score">'+l.score+'</span><span>'+(l.sign==="D" ? '<span class="winner">'+esc(l.against)+'</span>' : esc(l.against))+(l.more ? ' <small>'+esc(l.more)+'</small>' : '')+'</span><small>'+shortDate(dayOf(l.event)).replace(/^\S+ /, "")+'</small></li>';
         }).join("")+'</ul>' : '');
       }).join("")+meetingsHtml(met) : '')+'</div>';
   }
