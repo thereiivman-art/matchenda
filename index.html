@@ -193,6 +193,9 @@
   .hero .when{ font-size:15px; font-weight:600; }
   .hero .foot-line{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px; margin-top:12px; }
   .hero .channels{ margin-top:0; }
+  .hero .reveal{ pointer-events:auto; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:12px; border:2px solid currentColor; }
+  .hero .live-result{ margin-bottom:10px; font-size:15px; font-weight:600; }
+  .hero .winner{ color:inherit; }
   .hero .count{ margin-left:auto; text-align:right; white-space:nowrap; font-size:15px; font-weight:700; line-height:18px; }
   .hero .count b{ display:block; font:italic 800 58px/50px var(--title); padding-right:3px; }
   @media (max-width:359px){
@@ -251,7 +254,7 @@
   .row .what{ flex:1; min-width:0; padding:9px 12px; display:flex; flex-direction:column; justify-content:center; }
   .row .comp{ display:flex; justify-content:space-between; gap:8px; font-size:13px; font-weight:600; color:var(--muted); }
   .row .comp > span:first-child{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .row .chan{ flex:none; display:inline-flex; align-items:center; gap:3px; }
+  .row .chan{ flex:none; margin-left:auto; display:inline-flex; align-items:center; gap:3px; }
   .row .chan.mine, .row .chan.free{ color:var(--ink); }
   .row .chan .ic{ width:13px; height:13px; stroke-width:2.5; }
   .row .name{ font-weight:700; font-size:16px; }
@@ -986,6 +989,7 @@
     touched = false;
     loadEvents();
     checkUpdate(false);
+    pollLive();
   }
 
   /* Mise à jour de l'appli elle-même. Ajoutée à l'écran d'accueil, elle garde
@@ -1094,6 +1098,7 @@
       if(!offline) Object.keys(prefs.watched).forEach(function(id){ if(!eventById(id)) delete prefs.watched[id]; });
       refresh();
       openSharedEvent();
+      pollLive();
     }).catch(function(err){
       console.error("events.json", err);
       if(dataMode!=="live"){ dataMode = "fallback"; refresh(); }
@@ -1384,7 +1389,7 @@
      le résultat du match d'avant, ou l'affiche elle-même. prefs.seen retient ce qui a été vu :
      {id: résultat vu, "t:"+id: affiche vue}. */
   function hiddenNames(e){
-    if(!prefs.hideScores || prefs.seen["t:"+e.id] || (isDone(e) && scoreShown(e))) return [];
+    if(!prefs.hideScores || prefs.seen["t:"+e.id] || scoreShown(e)) return [];
     return feedersOf(e, state.events).map(function(f){ return !!f && !prefs.seen[f.id] && !scoreShown(f); });
   }
   function isMasked(e){ return hiddenNames(e).some(Boolean); }
@@ -1417,14 +1422,15 @@
   }
   function startsLater(e){ return e.status==="upcoming" && hasTime(e) && e.date+" "+e.time > parisNow(); }
   /* Commencé d'après l'horaire, tant que le résultat n'est pas arrivé : "on" pendant la durée habituelle
-     (en minutes, large), puis "over". Un repère, pas un score en direct. Au tennis, l'horaire est trop
-     indicatif pour le dire. Les heures passent en UTC fictif : seul l'écart compte. */
+     (en minutes, large), puis "over". Un repère, quand le direct (voir « Le direct ») ne répond pas. Au tennis,
+     l'horaire est trop indicatif pour le dire. Les heures passent en UTC fictif : seul l'écart compte. */
   var LASTS = {moto:60, rugby:115, football:120, handball:100, boxe:240, mma:210, esport:150, f1:130, natation:150, volley:150};
   function phase(e){
+    if(e.status==="upcoming" && lives[e.id]) return lives[e.id].over ? "over" : "on"; // le direct en sait plus que l'horaire
     if(e.status!=="upcoming" || !hasTime(e) || !LASTS[e.sport] || startsLater(e)) return "";
-    var since = (Date.parse(parisNow().replace(" ", "T")+"Z")-Date.parse(e.date+"T"+e.time+"Z"))/60000;
-    return since<LASTS[e.sport] ? "on" : "over";
+    return minutesSince(e)<LASTS[e.sport] ? "on" : "over";
   }
+  function minutesSince(e){ return (Date.parse(parisNow().replace(" ", "T")+"Z")-Date.parse(e.date+"T"+e.time+"Z"))/60000; }
   function isOn(e){ return e.status==="live" || phase(e)==="on"; }
   function isOver(e){ return phase(e)==="over"; }
   // À venir ou en cours, ou sans horaire connu mais pas encore passé.
@@ -1564,8 +1570,10 @@
   // Score d'un match terminé : le réglage vaut pour tous, un toucher change un seul match.
   var formShown = {}; // {id: affiché ou non}, classement et derniers résultats dans une fiche
   var revealed = {}; // {id: affiché ou non}, seulement les matchs touchés
-  function hasScore(e){ return !!e.result && isDone(e); }
-  function scoreShown(e){ return !!e.result && (e.id in revealed ? revealed[e.id] : !prefs.hideScores); }
+  // Le résultat publié, sinon celui du direct.
+  function scoreOf(e){ return e.result || (lives[e.id] ? lives[e.id].result : ""); }
+  function hasScore(e){ return !!scoreOf(e); }
+  function scoreShown(e){ return hasScore(e) && (e.id in revealed ? revealed[e.id] : !prefs.hideScores); }
   function hideAgain(){ revealed = {}; formShown = {}; ficheShown = {}; state.openTables = {}; } // ce qui avait été dévoilé un par un
   function setAllScores(shown){ prefs.hideScores = !shown; hideAgain(); savePrefs(); }
   // Pour le titre d'une liste qui contient des résultats : tout afficher ou tout masquer.
@@ -1579,14 +1587,14 @@
   function revealButton(e){
     if(!hasScore(e)) return "";
     var shown = scoreShown(e);
-    var label = (shown ? "Masquer" : "Afficher")+" le résultat";
+    var label = (shown ? "Masquer " : "Afficher ")+resultWord(e);
     return '<button class="reveal" data-reveal="'+e.id+'" aria-label="'+label+' : '+esc(lineOf(e))+'" title="'+label+'">'+icon(shown ? EYE_OFF : EYE)+'</button>';
   }
   /* Les adversaires l'un sous l'autre, avec le score en face s'il est affiché, et le gagnant en gras.
      result : ce qui n'est pas un score chiffré, en HTML ; detail : la précision qui suit le score.
      hearts : les lignes qui portent un cœur. */
   function duelLines(e, linked, hearts){
-    var t = shownTitle(e), shown = scoreShown(e), score = shown && t.duel && e.result.match(/^(\d+) – (\d+)(?: \((.*)\))?$/);
+    var t = shownTitle(e), shown = scoreShown(e), score = shown && t.duel && scoreOf(e).match(/^(\d+) – (\d+)(?: \((.*)\))?$/);
     var signs = t.lines.map(function(line){ return shown && t.duel ? outcome(e, duelKey(e, line)) : ""; });
     var html = t.lines.map(function(line, i){
       // Dans la fiche du match, le nom ouvre la fiche de l'équipe ou du sportif.
@@ -1600,6 +1608,7 @@
   /* Résultat en toutes lettres. whole : dans la fiche, avec les commentaires ; ailleurs, l'essentiel.
      Une course donne son podium, une place par ligne ; une soirée de combats, un combat par ligne. */
   function resultHtml(e, duel, whole){
+    if(!e.result) return liveHtml(e, duel, whole);
     if(!duel && /^1\. /.test(e.result)) return podiumHtml(e, whole);
     if(/^(mma|boxe)$/.test(e.sport)) return e.result.split(/ ; (?![^(]*\))/).map(function(text, i){ return fightHtml(text, duel && !i, whole); }).join("");
     var m = !duel && e.result.match(/^(.+?)(?= (?:remporte|gagne|vainqueur) )/);
@@ -1608,7 +1617,7 @@
   // « 1. M. Márquez — 2. D. Moreira (après pénalités) — 3. J. Martin — Aprilia championne »
   function podiumHtml(e, whole){
     var mine = riddenPlaces(e), heart = '<span class="heart" role="img" aria-label="Suivi">'+icon(HEART,"full")+'</span>';
-    var steps = e.result.split(/ — (?=\d\. )/).map(function(part){
+    var steps = scoreOf(e).split(/ — (?=\d\. )/).map(function(part){
       var m = part.match(/^(\d)\. (.+?)(?: \(((?:[^()]|\([^()]*\))*)\))?(?: — (.*))?$/);
       if(!m) return '<span class="step">'+esc(part)+'</span>';
       var followed = mine.some(function(p){ return p.place===Number(m[1]); });
@@ -1625,6 +1634,7 @@
      place 0 = non classé. Rien pour une qualification, ni pour un championnat sans données. */
   function riddenPlaces(e){
     var names = prefs.teams.filter(function(k){ return k.indexOf(e.sport+"::")===0; }).map(teamName);
+    if(!e.result && lives[e.id]) return (lives[e.id].places || []).filter(function(p){ return names.some(function(n){ return fold(n)===fold(p.name); }); });
     if(!names.length || /qualif|essais/i.test(e.title) || !/^(motogp|moto2|moto3|f1)$/.test(e.competition)) return [];
     if(extraState!=="failed") loadExtra(); // un échec ne se retente pas ici : la page se redessinerait en boucle
     var sprint = /sprint/i.test(e.title), found = [];
@@ -1663,32 +1673,255 @@
   document.addEventListener("scroll", function(ev){ if(ev.target.classList && ev.target.classList.contains("chips")) updateArrows(); }, true);
   window.addEventListener("resize", updateArrows);
 
+  /* ---------- Le direct ----------
+     Appli ouverte et match commencé : la page lit le score elle-même, sans attendre events.json, chez ESPN
+     (service non officiel, sans compte) ou, quand la source refuse les pages web ou demande une clé, par notre
+     service (notifications/direct.js). Rien trouvé, source en panne : il reste « en cours », d'après l'horaire.
+     Le score est derrière l'œil comme un résultat ; ce qui le trahirait (prolongation, 5e set) aussi.
+     lives : {id: {result, over, text, minute, spoil, places, bouts, at}} ; result s'écrit comme dans events.json. */
+  var lives = {};
+  var ESPN = "https://site.api.espn.com/apis/site/v2/sports/";
+  // Compétition : son adresse chez ESPN, ou "@" et son nom dans notre service.
+  var LIVE = {
+    top14:"rugby/270559", champcup:"rugby/271937", challengecup:"rugby/272073", "six-nations":"rugby/180659", "cdm-rugby":"rugby/164205",
+    "rugby-championship":"rugby/244293", nations:"rugby/17567", xvfrance:"rugby/289234",
+    ligue1:"soccer/fra.1", ldc:"soccer/uefa.champions", "ligue-nations":"soccer/uefa.nations", "cdm-foot":"soccer/fifa.world",
+    f1:"racing/f1", ufc:"mma/ufc", pfl:"mma/pfl",
+    "open-australie":"tennis/atp", "roland-garros":"tennis/atp", wimbledon:"tennis/atp", "us-open":"tennis/atp",
+    motogp:"@moto", moto2:"@moto", moto3:"@moto", "mondial-hand":"@hand", "euro-hand":"@hand",
+    lec:"@lol", lcs:"@lol", lck:"@lol", lpl:"@lol", worlds:"@lol"
+  };
+  var LIVE_CUPS = [[/carabao/i, "eng.league_cup"], [/^FA cup/i, "eng.fa"], [/copa del rey/i, "esp.copa_del_rey"], [/coupe de france/i, "fra.coupe_de_france"],
+    [/coppa italia/i, "ita.coppa_italia"], [/pokal/i, "ger.dfb_pokal"]];
+  // Secondes entre deux lectures. Le tennis pèse 150 ko à chaque fois ; au hand, la source limite le nombre de lectures.
+  var LIVE_EVERY = {tennis:180, handball:300};
+  function liveEvery(e){ return LIVE_EVERY[e.sport] || 30; }
+
+  function liveUrl(e){
+    var path = LIVE[e.competition];
+    if(e.competition==="euro") path = /qualif/i.test(e.title) ? "soccer/uefa.euroq" : "soccer/uefa.euro";
+    if(e.competition==="coupes-nationales"){
+      var cup = LIVE_CUPS.find(function(c){ return c[0].test(e.title); });
+      path = cup && "soccer/"+cup[1];
+    }
+    if(!path) return "";
+    if(path[0]==="@") return push.url ? push.url+"/direct/"+path.slice(1) : "";
+    // ESPN range les matchs au jour de New York.
+    var start = new Date(Date.now()-minutesSince(e)*60000);
+    return ESPN+path+"/scoreboard?dates="+start.toLocaleDateString("sv-SE", {timeZone:"America/New_York"}).replace(/-/g, "");
+  }
+  function liveDue(e){
+    if(e.status!=="upcoming" || !hasTime(e) || (lives[e.id] && lives[e.id].over) || !isEnabled(e)) return false;
+    var since = minutesSince(e);
+    return since>=-5 && since<(LASTS[e.sport] || 780)+120; // au tennis, un match peut commencer des heures après l'horaire
+  }
+
+  var liveAsked = {}, liveNames = null; // {adresse: heure de la dernière lecture} ; noms des équipes chez les sources
+  function pollLive(){
+    if(document.hidden || dataMode!=="live") return;
+    var groups = {}, now = Date.now(), stale = false;
+    state.events.forEach(function(e){
+      var live = lives[e.id];
+      // Plus de nouvelles depuis trois lectures : un vieux score serait trompeur.
+      if(live && !live.over && now-live.at>Math.max(3*liveEvery(e), 120)*1000){ delete lives[e.id]; stale = true; }
+      var url = liveDue(e) && liveUrl(e);
+      if(url && now-(liveAsked[url] || 0)>=(liveEvery(e)-1)*1000) (groups[url] = groups[url] || []).push(e);
+    });
+    if(stale) drawLive();
+    Object.keys(groups).forEach(function(url){
+      liveAsked[url] = now;
+      liveNames = liveNames || getJson("direct.json").then(readLiveNames).catch(function(err){ liveNames = null; throw err; });
+      Promise.all([getJson(url), liveNames]).then(function(all){
+        var changed = false;
+        groups[url].forEach(function(e){
+          var live = null, before = lives[e.id];
+          try{ live = LIVE_READERS[e.sport](e, all[0], all[1]); }catch(err){ console.error("direct", e.id, err); }
+          if(live){ lives[e.id] = live; live.at = 0; } else delete lives[e.id];
+          if(before) before.at = 0;
+          changed = changed || !same(before, live || undefined);
+          if(live) live.at = Date.now();
+        });
+        if(changed) drawLive();
+      }).catch(function(err){ console.error("direct", err); });
+    });
+  }
+
+  // {sport: {nom chez la source: nom ici}}, d'après direct.json (écrit par maj/direct.py).
+  function plainName(name){ return fold(name).replace(/ rugby\b/, "").trim(); }
+  function readLiveNames(data){
+    var all = {};
+    Object.keys(data).forEach(function(sport){
+      all[sport] = {};
+      Object.keys(data[sport]).forEach(function(name){ [name].concat(data[sport][name]).forEach(function(n){ all[sport][plainName(n)] = plainName(name); }); });
+    });
+    return all;
+  }
+  /* Ordre des deux noms d'une source par rapport à l'affiche : 1 le même, -1 l'inverse, 0 un autre match. */
+  function liveOrder(e, pair, names){
+    var t = splitTitle(e), known = names[e.sport] || {};
+    if(!t.duel || pair.length!==2) return 0;
+    var ours = t.lines.map(function(l){ var n = plainName(SAME_TEAM[l] || l); return known[n] || n; });
+    var theirs = pair.map(function(l){ var n = plainName(l || ""); return known[n] || n; });
+    return ours[0]===theirs[0] && ours[1]===theirs[1] ? 1 : ours[0]===theirs[1] && ours[1]===theirs[0] ? -1 : 0;
+  }
+  // ESPN : en cours ou terminé ? null avant le début, ou si le match est reporté.
+  function liveState(status){
+    var t = status.type;
+    return t.state==="in" ? {over:false} : t.state==="post" && t.completed ? {over:true} : null;
+  }
+  function liveMatch(e, data, names){
+    var found = null, way = 0;
+    (data.events || []).forEach(function(m){
+      var sides = ["home", "away"].map(function(s){ return m.competitions[0].competitors.find(function(c){ return c.homeAway===s; }); });
+      var order = liveOrder(e, sides.map(function(s){ return s && s.team.displayName; }), names);
+      // La même affiche y est parfois deux fois, l'une à l'envers et jamais jouée.
+      if(order && liveState(m.status) && way!==1){ way = order; found = {status:m.status, sides:order>0 ? sides : sides.reverse()}; }
+    });
+    if(!found) return null;
+    var live = liveState(found.status), s = found.status, name = s.type.name, scores = found.sides.map(function(x){ return x.score; });
+    var shots = found.sides.map(function(x){ return x.shootoutScore; }), extra = s.period>2 || /EXTRA|OVERTIME|AET|_ET$/.test(name), penalties = s.period>4 || /SHOOTOUT|PEN/.test(name);
+    live.result = scores.join(" – ")+(penalties && shots[0]!=null ? " ("+shots.join("-")+" t.a.b.)" : extra && live.over ? " (a.p.)" : "");
+    live.spoil = extra || penalties;
+    live.text = penalties ? "tirs au but" : extra ? "prolongation" : /HALFTIME/.test(name) ? "mi-temps" : "";
+    // Au rugby, la minute d'ESPN reste bloquée à 1 : on ne donne que la mi-temps.
+    if(e.sport==="rugby" && !live.text) live.text = s.period===1 ? "1re mi-temps" : s.period===2 ? "2e mi-temps" : "";
+    if(e.sport==="football" && (!live.text || extra && !penalties) && /^\d/.test(s.displayClock)) live.minute = s.displayClock.replace("'+", "+");
+    return live;
+  }
+  function livePodium(live, riders){ // riders : [nom, nom court], dans l'ordre
+    if(riders.length<3) return null;
+    live.result = riders.slice(0, 3).map(function(r, i){ return (i+1)+". "+r[1]; }).join(" — ");
+    live.places = riders.map(function(r, i){ return {name:r[0], place:i+1}; });
+    return live;
+  }
+  function liveF1(e, data){
+    var id = e.id.match(/^evt-f1-(\d+)-(\w+)$/), gp = id && (data.events || []).find(function(m){ return m.id===id[1]; });
+    var part = gp && gp.competitions.find(function(c){ return c.type.abbreviation==={q:"Qual", sprint:"SR", course:"Race"}[id[2]]; });
+    var live = part && liveState(part.status);
+    if(!live) return null;
+    if(!live.over && id[2]!=="q" && part.status.period>0) live.text = "tour "+part.status.period;
+    return livePodium(live, part.competitors.slice().sort(function(a, b){ return a.order-b.order; }).map(function(c){ return [c.athlete.displayName, c.athlete.shortName]; }));
+  }
+  function liveMoto(e, data){
+    var part = /Qualification du sprint/.test(e.title) ? "SPQ" : /sprint/.test(e.title) ? "SPR" : /Qualif/.test(e.title) ? "Q2" : /Course/.test(e.title) ? "RAC" : "";
+    if(data.categorie!==compLabel(e) || data.seance!==part || data.jour!==e.date) return null;
+    return livePodium({over:data.fini}, data.pilotes.map(function(n){ return [n, n.replace(/^(\S)\S* /, "$1. ")]; }));
+  }
+  function liveTennis(e, data){
+    var id = e.id.replace("evt-tennis-", ""), match = null;
+    (data.events || []).forEach(function(t){ (t.groupings || []).forEach(function(g){ match = match || g.competitions.find(function(c){ return String(c.id)===id; }); }); });
+    var live = match && liveState(match.status);
+    if(!live) return null;
+    var sides = match.competitors.slice().sort(function(a, b){ return a.order-b.order; }).map(function(c){ return c.linescores || []; });
+    var won = sides.map(function(sets){ return sets.filter(function(s){ return s.winner; }).length; });
+    var games = sides[0].map(function(s, i){ return s.value+"-"+(sides[1][i] ? sides[1][i].value : 0); }).join(" ");
+    // Abandon ou forfait : les sets ne disent pas qui passe, le résultat publié le dira.
+    live.result = live.over && match.status.type.name!=="STATUS_FINAL" ? "" : won.join(" – ")+(games ? " ("+games+")" : "");
+    if(!live.over && sides[0].length){ live.text = sides[0].length+(sides[0].length===1 ? "er" : "e")+" set"; live.spoil = sides[0].length>1; }
+    return live;
+  }
+  // Soirée de MMA : les combats de la carte principale déjà finis et celui en cours, le plus récent d'abord.
+  function liveFights(e, data){
+    var duel = splitTitle(e).lines.map(function(l){ return " "+fold(l.replace(/ \d$/, "")).trim()+" "; });
+    function isMain(c){ return duel.every(function(n){ return c.competitors.some(function(x){ return (fold(x.athlete.displayName)+" ").indexOf(n)>=0; }); }); }
+    var night = (data.events || []).find(function(m){ return m.competitions.some(isMain); });
+    if(!night) return null;
+    var main = night.competitions.find(isMain);
+    var fights = night.competitions.filter(function(c){ return c.date===main.date && liveState(c.status); }).reverse();
+    if(!fights.length) return null;
+    var live = {over:liveState(main.status) ? liveState(main.status).over : false};
+    live.bouts = fights.map(function(c){
+      var names = c.competitors.slice().sort(function(a, b){ return !!b.winner-!!a.winner || a.order-b.order; }).map(function(x){ return x.athlete.displayName; });
+      return {names:names, won:c.competitors.some(function(x){ return x.winner; }), over:liveState(c.status).over, round:c.status.period || 1};
+    });
+    live.result = live.bouts.map(function(b){ return b.names.join(" – "); }).join(" ; ");
+    return live;
+  }
+  // Notre service : [{noms, score ou null, fini, texte}].
+  function liveRelay(e, data, names){
+    var found = null;
+    (data.matchs || []).forEach(function(m){
+      var order = liveOrder(e, m.noms, names);
+      if(order && !found) found = {over:m.fini, result:m.score ? (order>0 ? m.score : m.score.slice().reverse()).join(" – ") : "", text:m.texte || "", spoil:!!m.spoil};
+    });
+    return found;
+  }
+  var LIVE_READERS = {rugby:liveMatch, football:liveMatch, f1:liveF1, moto:liveMoto, tennis:liveTennis, mma:liveFights, esport:liveRelay, handball:liveRelay};
+
+  function liveHtml(e, duel, whole){
+    var live = lives[e.id];
+    if(!live.bouts) return !duel && live.places ? podiumHtml(e, whole) : esc(live.result);
+    return live.bouts.slice(0, whole ? 20 : 3).map(function(b){
+      var round = " (round "+b.round+")", names = b.names.map(esc);
+      return '<span class="step">'+(!b.over ? 'En cours : '+names.join(" – ") : b.won ? '<b class="winner">'+names[0]+'</b> bat '+names[1] : names.join(" – ")+', sans vainqueur')+round+'</span>';
+    }).join("");
+  }
+  function resultWord(e){ return isOn(e) ? "le direct" : "le résultat"; }
+  function overWord(e){ return hasScore(e) ? "terminé" : "résultat à venir"; }
+  function liveClear(e){ var live = lives[e.id]; return live && (!live.spoil || scoreShown(e)) ? live : {}; } // sans ce qui trahirait le score
+  function liveWord(e){ return isOver(e) ? overWord(e) : liveClear(e).text || "en cours"; }
+  function onMinute(e){ return isOn(e) && liveClear(e).minute || ""; }
+  function onTile(e){ return '<b>'+(onMinute(e) || e.time)+'</b>'+(onMinute(e) && !liveClear(e).text ? "en direct" : liveWord(e)); }
+
+  /* Le direct redessine la page, mais jamais sous un doigt posé ; et derrière une fiche ouverte, à sa fermeture. */
+  var liveLate = false, touching = false;
+  ["touchstart", "touchend", "touchcancel"].forEach(function(type){
+    document.addEventListener(type, function(ev){
+      touching = ev.touches.length>0;
+      if(!touching && liveLate && !sheetEvent) setTimeout(drawLive, 400);
+    }, {passive:true});
+  });
+  function drawLive(selector){
+    liveLate = true;
+    if(touching) return;
+    if(sheetEvent){ drawSheetHead(); return; }
+    liveLate = false;
+    if(!/^(home|sport|calendar|team)$/.test(state.view)) return;
+    var at = document.activeElement, attr = at && document.getElementById("main").contains(at) && ["data-reveal", "data-open", "data-go", "data-sport"].find(function(a){ return at.hasAttribute(a); });
+    refresh(typeof selector==="string" ? selector : attr ? "#main ["+attr+'="'+at.getAttribute(attr)+'"]' : null);
+  }
+  // Le haut de la fiche et son bouton, sans toucher au reste.
+  function drawSheetHead(){
+    var e = eventById(sheetEvent), sheet = document.getElementById("sheet"), fresh = document.createElement("div");
+    if(!e) return;
+    fresh.innerHTML = sheetHtml(e);
+    var at = document.activeElement, back = at && sheet.contains(at) && (at.id==="closeSheet" ? "#closeSheet" : at.hasAttribute("data-reveal") ? "[data-reveal]" : "");
+    sheet.querySelector(".sheet-head").replaceWith(fresh.querySelector(".sheet-head"));
+    var old = sheet.querySelector(".sheet-body [data-reveal]"), button = fresh.querySelector(".sheet-body [data-reveal]");
+    if(old && button) old.replaceWith(button);
+    else if(old) old.remove();
+    else if(button) sheet.querySelector(".sheet-body").prepend(button);
+    if(back && sheet.querySelector(back)) sheet.querySelector(back).focus({preventScroll:true});
+  }
+
   // Ligne : une tuile à la couleur du sport (heure, ou jours restants), puis le match.
   function row(e, tile, when, attr){
-    if(isDone(e)) return doneRow(e, tile, when);
+    if(isDone(e) || hasScore(e)) return doneRow(e, tile, when);
     return '<button class="row" '+(attr || 'data-open="'+e.id+'"')+'><span class="tile" '+paint(e.sport, e.competition, isOver(e))+'>'+tile+'</span>'+
       '<span class="what"><span class="comp"><span>'+compLabel(e)+'</span>'+channelTag(e)+'</span><span class="name">'+esc(lineOf(e))+'</span>'+
       (when ? '<span class="when">'+when+'</span>' : '')+'</span>'+
       (isFollowed(e) ? '<span class="star heart" role="img" aria-label="Suivi">'+icon(HEART,"full s")+'</span>' : '')+
       (isBig(e) ? '<span class="star" role="img" aria-label="À ne pas manquer">'+icon(STAR,"full s")+'</span>' : '')+'</button>';
   }
-  // Match joué : la ligne ouvre la fiche, le bouton de droite affiche ou masque le score sur place.
+  // Match joué, ou suivi en direct : la ligne ouvre la fiche, le bouton de droite affiche ou masque le score sur place.
   function doneRow(e, tile, when){
     var d = duelLines(e);
-    return '<div class="row"><button class="hit" data-open="'+e.id+'"><span class="tile" '+paint(e.sport, e.competition, true)+'>'+tile+'</span>'+
-      '<span class="what"><span class="comp"><span>'+compLabel(e)+'</span>'+(isFollowed(e) ? '<span class="heart" role="img" aria-label="Suivi">'+icon(HEART,"full s")+'</span>' : '')+'</span>'+
+    return '<div class="row"><button class="hit" data-open="'+e.id+'"><span class="tile" '+paint(e.sport, e.competition, !isOn(e))+'>'+tile+'</span>'+
+      '<span class="what"><span class="comp"><span>'+compLabel(e)+'</span>'+channelTag(e)+(isFollowed(e) ? '<span class="heart" role="img" aria-label="Suivi">'+icon(HEART,"full s")+'</span>' : '')+'</span>'+
       '<span class="name">'+d.html+'</span>'+(d.result ? '<span class="when">'+d.result+'</span>' : '')+(when ? '<span class="when">'+when+'</span>' : '')+'</span></button>'+
       recapLink(e)+revealButton(e)+'</div>';
   }
   function timeTile(e){
     if(e.status==="live") return '<b>'+esc(e.liveMinute || "Direct")+'</b>en direct';
     if(e.status==="finished") return (hasTime(e) ? '<b>'+e.time+'</b>' : '')+'terminé';
-    return hasTime(e) ? '<b>'+e.time+'</b>'+(isOn(e) ? "en cours" : isOver(e) ? "résultat à venir" : e.night ? "dans la nuit" : "") : 'heure à confirmer';
+    if(isOn(e)) return onTile(e);
+    return hasTime(e) ? '<b>'+e.time+'</b>'+(isOver(e) ? overWord(e) : e.night ? "dans la nuit" : "") : 'heure à confirmer';
   }
   function todayWord(e){ return e.night ? "cette nuit" : "aujourd'hui"; }
   function daysTile(e){
     var n = daysUntil(e);
-    if(n===0 || isOn(e)) return (hasTime(e) ? '<b>'+e.time+'</b>' : '')+(isOn(e) ? "en cours" : todayWord(e));
+    if(isOn(e)) return onTile(e);
+    if(n===0) return (hasTime(e) ? '<b>'+e.time+'</b>' : '')+todayWord(e);
     return '<b class="big">'+n+'</b>'+(n>1 ? "jours" : "jour");
   }
   // "samedi 2 janvier", ou "nuit du samedi 30 au dimanche 31 janvier".
@@ -1722,11 +1955,13 @@
   function heroCard(e){
     var n = daysUntil(e), channels = channelsOf(e), timed = hasTime(e);
     var left = n===0 ? todayWord(e) : n===1 ? "demain" : (timed && !e.night ? DOW_LONG[dayOf(e).getDay()]+", " : "")+"dans "+n+" jours";
-    var count = e.status==="live" ? "<b>Direct</b>" : (timed ? "<b>"+e.time+"</b>" : "")+(isOn(e) ? "en cours" : left);
+    var d = duelLines(e), score = scoreShown(e) && !d.result && scoreOf(e).replace(/ \(.*/, "");
+    var count = e.status==="live" ? "<b>Direct</b>" : score ? "<b>"+score+"</b>"+(onMinute(e) || liveWord(e)) : isOn(e) ? onTile(e) : (timed ? "<b>"+e.time+"</b>" : "")+left;
     return '<section class="hero" '+paint(e.sport, e.competition)+'><button class="open" data-open="'+e.id+'" aria-label="Voir la fiche : '+esc(lineOf(e))+'"></button>'+
       '<div class="comp">'+compLabel(e)+'</div><h2'+longClass(e)+'>'+shownTitle(e).lines.map(function(l){ return '<span>'+esc(l)+'</span>'; }).join("")+'</h2>'+
+      (d.result || d.detail ? '<div class="live-result">'+(d.result || esc(d.detail))+'</div>' : '')+
       '<div class="low"><div class="when">'+(timed ? cap(dateText(e, longDate)) : whenText(e, longDate))+'</div><div class="foot-line">'+
-      (channels.list.length ? '<div class="channels">'+channelLink(channels.list[0], "channel", "")+'</div>' : '')+'<div class="count">'+count+'</div></div></div></section>';
+      (channels.list.length ? '<div class="channels">'+channelLink(channels.list[0], "channel", "")+'</div>' : '')+revealButton(e)+'<div class="count">'+count+'</div></div></div></section>';
   }
 
   var RECAP_LABEL = "Voir le résumé sans spoil";
@@ -1756,7 +1991,7 @@
     var d = duelLines(e), n = -daysUntil(e);
     var day = n===0 ? "aujourd'hui" : n===1 ? "hier" : DOW_LONG[dayOf(e).getDay()];
     return '<div class="recap"><div class="top" '+paint(e.sport, e.competition, true)+'>'+compLabel(e)+', '+day+'</div>'+
-      '<div class="match"><button class="names" data-open="'+e.id+'">'+d.html+(isOver(e) ? '<span class="free-result">Résultat à venir</span>' : d.result ? '<span class="free-result">'+d.result+'</span>' : '')+'</button>'+recapLink(e)+revealButton(e)+'</div></div>';
+      '<div class="match"><button class="names" data-open="'+e.id+'">'+d.html+(isOver(e) && !hasScore(e) ? '<span class="free-result">Résultat à venir</span>' : d.result ? '<span class="free-result">'+d.result+'</span>' : '')+'</button>'+recapLink(e)+revealButton(e)+'</div></div>';
   }
 
   // Onglets du haut, sur téléphone, et le contenu (.page) qu'on glisse de côté pour en changer.
@@ -2824,7 +3059,7 @@
   }
   function weekCard(e){
     var d = duelLines(e);
-    return '<div class="week-card"><button data-open="'+e.id+'"><span class="top" '+paint(e.sport, e.competition, isDone(e) || isOver(e))+'><b>'+(e.status==="live" ? "Direct" : hasTime(e) ? e.time : "À confirmer")+'</b>'+(isOn(e) ? " en cours" : isOver(e) ? " résultat à venir" : "")+'</span>'+
+    return '<div class="week-card"><button data-open="'+e.id+'"><span class="top" '+paint(e.sport, e.competition, isDone(e) || isOver(e))+'><b>'+(e.status==="live" ? "Direct" : hasTime(e) ? e.time : "À confirmer")+'</b>'+(isOn(e) ? " "+(onMinute(e) || liveWord(e)) : isOver(e) ? " "+overWord(e) : "")+'</span>'+
       '<span class="body"><span class="comp">'+compLabel(e).replace(/ \(.*/, "")+'</span>'+d.html+(d.result ? '<span class="free-result">'+d.result+'</span>' : '')+'</span></button>'+revealButton(e)+'</div>';
   }
 
@@ -2946,9 +3181,9 @@
     var d = duelLines(e, true), t = shownTitle(e), masked = isMasked(e), channels = channelsOf(e), recap = e.status==="finished" && recapOf(e), more = masked ? {stage:"", note:""} : detailsOf(e), stage = t.stage || more.stage;
     var html = '<div class="sheet-head" '+paint(e.sport, e.competition, isDone(e))+'><div class="line"><span>'+compLabel(e)+(stage ? ", "+esc(stage) : "")+'</span>'+
       '<button class="round-btn" id="closeSheet" aria-label="Fermer">'+icon(CLOSE)+'</button></div>'+
-      '<h2'+longClass(e)+'>'+d.html+'</h2><p>'+(isOn(e) ? 'En cours<br>' : isOver(e) ? 'Résultat à venir<br>' : '')+(d.result || d.detail ? (d.result || esc(cap(d.detail)))+(/<\/span>$/.test(d.result) ? '' : '<br>') : '')+whenText(e, longDate)+(e.venue && !masked ? '<br>'+esc(e.venue) : '')+'</p></div><div class="sheet-body">';
+      '<h2'+longClass(e)+'>'+d.html+'</h2><p>'+(isOn(e) ? 'En direct : '+(onMinute(e) || liveWord(e))+'<br>' : isOver(e) ? cap(overWord(e))+'<br>' : '')+(d.result || d.detail ? (d.result || esc(cap(d.detail)))+(/<\/span>$/.test(d.result) ? '' : '<br>') : '')+whenText(e, longDate)+(e.venue && !masked ? '<br>'+esc(e.venue) : '')+'</p></div><div class="sheet-body">';
     if(masked && !hasScore(e)) html += '<button class="main-btn soft" data-unmask="'+e.id+'">'+icon(EYE)+'Afficher l\'affiche</button><p class="note">Elle est masquée parce qu\'elle dévoile qui s\'est qualifié.</p>';
-    if(hasScore(e)) html += '<button class="main-btn soft" data-reveal="'+e.id+'">'+(scoreShown(e) ? icon(EYE_OFF)+"Masquer le résultat" : icon(EYE)+"Afficher le résultat")+'</button>';
+    if(hasScore(e)) html += '<button class="main-btn soft" data-reveal="'+e.id+'">'+(scoreShown(e) ? icon(EYE_OFF)+"Masquer " : icon(EYE)+"Afficher ")+resultWord(e)+'</button>';
     if(recap) html += '<a class="main-btn" data-recap="'+e.id+'" href="'+recap.url+'" target="_blank" rel="noopener">'+icon(PLAY,"full")+(prefs.watched[e.id] ? "Revoir le résumé" : "Voir le résumé")+(recap.score ? "" : " sans spoil")+'</a><p class="note">Vidéo de « '+esc(recap.source)+(recap.score ? " »." : " », sans le résultat dans le titre.")+''+(recap.journee ? " "+WHOLE_ROUND : "")+'</p><button class="link-btn" data-watched="'+e.id+'">'+(prefs.watched[e.id] ? "Marquer comme pas encore vu" : "Marquer comme déjà vu")+'</button>';
     else if(e.status==="finished" && spoils(e)) html += '<p class="note">Un résumé vidéo est disponible. Son titre donne le score : affichez le résultat pour le voir.</p>';
     if(e.status!=="finished" && !isOver(e)){
@@ -2997,10 +3232,12 @@
   // stay : l'historique n'est pas touché (retour déjà fait, ou un autre écran va suivre).
   function closeSheet(stay){
     if(!sheetEvent) return;
+    var closed = sheetEvent;
     sheetEvent = null;
     document.getElementById("overlay").classList.remove("open");
     document.body.classList.remove("locked");
-    if(sheetOpener && sheetOpener.isConnected) sheetOpener.focus({preventScroll:true});
+    if(liveLate) drawLive('[data-open="'+closed+'"]');
+    else if(sheetOpener && sheetOpener.isConnected) sheetOpener.focus({preventScroll:true});
     if(!stay && history.state && history.state.sheet && !goingBack){ goingBack = true; history.back(); }
   }
 
@@ -3853,7 +4090,7 @@
     else if(v("data-reveal")){
       var id = v("data-reveal"), inSheet = !!btn.closest("#sheet");
       revealed[id] = !scoreShown(eventById(id));
-      if(revealed[id]) prefs.seen[id] = 1; else delete prefs.seen[id];
+      if(revealed[id] && isDone(eventById(id))) prefs.seen[id] = 1; else delete prefs.seen[id]; // un score en direct n'est pas le résultat
       savePrefs();
       refresh(inSheet ? null : '[data-reveal="'+id+'"]');
       if(inSheet){
@@ -4102,6 +4339,7 @@
     if(phases && now!==phases) refresh();
     phases = now;
   }, 60000);
+  setInterval(pollLive, 10000);
 
 })();
 </script>

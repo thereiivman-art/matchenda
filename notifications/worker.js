@@ -1,10 +1,12 @@
 /* Service de notifications de Matchenda (Cloudflare Workers, offre gratuite).
    Chaque minute, il compare le calendrier en ligne aux réglages de chaque appareil abonné.
+   Il relaie aussi quelques scores en direct (direct.js).
    Il garde l'adresse de notification de l'appareil et ses réglages, et les réglages communs
    des appareils reliés entre eux (synchro.js).
    Mis en ligne par .github/workflows/notifications.yml. */
 import {DurableObject} from "cloudflare:workers";
 import {actionsALancer, aEnvoyer, aParis, fenetre, horairesAEnvoyer, horairesChanges, horairesDe, nettoie, resumesAEnvoyer, resultatsAttendus} from "./choix.js";
+import {direct} from "./direct.js";
 import {envoie, nouvellesCles} from "./push.js";
 import {Synchro} from "./synchro.js";
 
@@ -22,6 +24,7 @@ export class Service extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS envois (adresse TEXT, cle TEXT, quand INTEGER, PRIMARY KEY (adresse, cle))");
     this.reglages = new Synchro(this.sql);
   }
+  direct(nom){ return direct(nom, this.env, this.ctx.storage, Date.now()); }
   synchro(action, demande){ return this.reglages.repond(action, demande, Date.now()); }
 
   async cles(){
@@ -166,6 +169,8 @@ export default {
     const action = requete.method + " " + new URL(requete.url).pathname;
     if(requete.method === "OPTIONS") return new Response(null, {status:204, headers:entetes});
     if(action === "GET /cle") return reponse(200, {cle:await service(env).clePublique()});
+    const source = action.match(/^GET \/direct\/(\w+)$/);
+    if(source) return reponse(...await service(env).direct(source[1]));
 
     let demande;
     try{

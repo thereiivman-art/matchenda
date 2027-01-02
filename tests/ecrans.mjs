@@ -35,7 +35,8 @@ const TELEPHONE = {...devices["iPhone 14"]}, PC = {viewport:{width:1440, height:
 delete TELEPHONE.defaultBrowserType;
 
 // Page ouverte à une date fixe, avec la liste de ses erreurs. ajout : évènement ajouté au calendrier.
-async function ouvre(t, ecran, {quand = "2027-01-02T10:00:00+01:00", ajout, resumes, cache = false} = {}){
+// direct : réponse des sources de scores en direct, d'après l'adresse demandée ; sans elle, aucune ne répond.
+async function ouvre(t, ecran, {quand = "2027-01-02T10:00:00+01:00", ajout, resumes, direct, cache = false} = {}){
   const contexte = await navigateur.newContext({...ecran, locale:"fr-FR", timezoneId:"Europe/Paris", serviceWorkers:cache ? "allow" : "block"});
   t.after(() => contexte.close());
   await contexte.addInitScript(p => localStorage.setItem("agenda-sportif-prefs-v1", JSON.stringify(p)), PREFS);
@@ -43,6 +44,10 @@ async function ouvre(t, ecran, {quand = "2027-01-02T10:00:00+01:00", ajout, resu
   page.on("pageerror", e => erreurs.push(e.message));
   if(ajout) await page.route("**/events.json*", r => r.fulfill({json:{updatedAt:quand, events:[...evenements, ...[ajout].flat()]}}));
   if(resumes) await page.route("**/resumes.json*", r => r.fulfill({json:resumes}));
+  for(const source of ["https://site.api.espn.com/**", "https://*.workers.dev/**"]) await page.route(source, r => {
+    const json = direct && direct(r.request().url());
+    return json ? r.fulfill({json, headers:{"Access-Control-Allow-Origin":"*"}}) : r.abort();
+  });
   if(quand) await page.clock.setFixedTime(new Date(quand));
   await page.goto(adresse);
   await page.locator("#main .hero").waitFor();
@@ -103,6 +108,109 @@ test("match commencé : en cours, puis résultat à venir", async t => {
   assert.match(await pendant.texte(), /en cours/);
   const apres = await ouvre(t, TELEPHONE, {quand:"2027-01-02T20:00:00+01:00", ajout:LIGNE});
   assert.match(await apres.texte(), /16:00 résultat à venir Top 14 Stade Toulousain – RC Toulon/);
+});
+
+/* ---------- Direct ---------- */
+
+const etat = (name, state, plus) => ({type:{name, state, completed:state==="post"}, ...plus});
+const espn = (status, domicile, exterieur) => ({events:[{id:"1", status, competitions:[{competitors:[
+  {homeAway:"away", team:{displayName:exterieur[0]}, score:exterieur[1]}, {homeAway:"home", team:{displayName:domicile[0]}, score:domicile[1]}]}]}]});
+// Revient sur l'appli un peu plus tard : elle relit le direct.
+async function plusTard(page, quand){
+  await page.clock.setFixedTime(new Date(quand));
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+}
+
+test("direct : score du rugby derrière l'œil, mis à jour, puis terminé", async t => {
+  let reponse = {events:[
+    ...espn(etat("STATUS_SCHEDULED", "pre", {period:0}), ["Toulon", "0"], ["Stade Toulousain", "0"]).events, // la même affiche à l'envers
+    ...espn(etat("STATUS_FIRST_HALF", "in", {period:1, displayClock:"1'"}), ["Stade Toulousain", "13"], ["Toulon", "7"]).events]};
+  const {page, erreurs, texte} = await ouvre(t, PC, {quand:"2027-01-02T16:30:00+01:00", ajout:LIGNE,
+    direct:url => url.includes("rugby/270559/scoreboard?dates=20270102") && reponse});
+  const ligne = page.locator(".row", {has:page.locator('[data-open="essai"]')}), oeil = ligne.locator("[data-reveal]");
+  await oeil.waitFor();
+  assert.match(await ligne.innerText(), /1re mi-temps/);
+  assert.doesNotMatch(await texte(), /\b13\b/);
+  await oeil.click();
+  assert.match((await ligne.innerText()).replace(/\s+/g, " "), /Stade Toulousain 13 RC Toulon 7/);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("agenda-sportif-prefs-v1")).seen.essai), undefined);
+
+  await ligne.locator('[data-open="essai"]').click();
+  reponse = espn(etat("STATUS_SECOND_HALF", "in", {period:2, displayClock:"1'"}), ["Stade Toulousain", "20"], ["Toulon", "7"]);
+  await plusTard(page, "2027-01-02T17:20:00+01:00");
+  const tete = page.locator("#sheet .sheet-head");
+  await tete.getByText("20", {exact:true}).waitFor();
+  assert.match(await tete.innerText(), /En direct : 2e mi-temps/);
+  await page.locator("#closeSheet").click();
+  await ligne.getByText("20", {exact:true}).waitFor();
+
+  reponse = espn(etat("STATUS_FINAL", "post", {period:2}), ["Stade Toulousain", "27"], ["Toulon", "7"]);
+  await plusTard(page, "2027-01-02T18:00:00+01:00");
+  await ligne.getByText("terminé").waitFor();
+  assert.match(await ligne.innerText(), /27/);
+  assert.deepEqual(erreurs, []);
+});
+
+test("direct : une prolongation ne se dit qu'avec le score, un match reporté ne dit rien", async t => {
+  const foot = {...LIGNE, sport:"football", competition:"ldc", title:"Real Madrid – Inter Milan (Ligue des Champions, finale)"};
+  const {page} = await ouvre(t, PC, {quand:"2027-01-02T17:50:00+01:00", ajout:foot,
+    direct:() => espn(etat("STATUS_OVERTIME", "in", {period:3, displayClock:"105'+2'"}), ["Real Madrid", "1"], ["Internazionale", "1"])});
+  const ligne = page.locator(".row", {has:page.locator('[data-open="essai"]')});
+  await ligne.locator("[data-reveal]").waitFor();
+  assert.doesNotMatch(await ligne.innerText(), /prolongation|105/);
+  assert.match(await ligne.innerText(), /en cours/);
+  await ligne.locator("[data-reveal]").click();
+  assert.match(await ligne.innerText(), /105\+2'\s*prolongation/);
+
+  const reporte = await ouvre(t, TELEPHONE, {quand:"2027-01-02T16:30:00+01:00", ajout:foot,
+    direct:() => espn(etat("STATUS_POSTPONED", "post", {period:0, type:{name:"STATUS_POSTPONED", state:"post", completed:false}}), ["Real Madrid", "0"], ["Internazionale", "0"])});
+  await reporte.page.waitForTimeout(500);
+  assert.equal(await reporte.page.locator('.row [data-reveal="essai"]').count(), 0);
+  assert.match(await reporte.texte(), /en cours/);
+});
+
+test("direct : F1, moto, tennis, MMA et LoL", async t => {
+  const pilote = (n, order) => ({order, athlete:{displayName:n, shortName:n.replace(/^(\S)\S* /, "$1. ")}});
+  const combat = (id, date, a, b, status, gagnant) => ({id, date, status, competitors:[a, b].map((n, i) => ({order:i+1, winner:i===gagnant, athlete:{displayName:n}}))});
+  const jeux = (...v) => v.map(([value, winner]) => ({value, winner}));
+  const sources = {
+    "racing/f1":{events:[{id:"77", competitions:[{type:{abbreviation:"Race"}, status:etat("STATUS_IN_PROGRESS", "in", {period:12}),
+      competitors:[pilote("Oscar Piastri", 2), pilote("Max Verstappen", 1), pilote("Pierre Gasly", 4), pilote("George Russell", 3)]}]}]},
+    "tennis/atp":{events:[{id:"154-2027", groupings:[{competitions:[{id:"5", status:etat("STATUS_IN_PROGRESS", "in"), competitors:[
+      {order:2, linescores:jeux([4, false], [2, false])}, {order:1, linescores:jeux([6, true], [3, false])}]}]}]}]},
+    "mma/ufc":{events:[{competitions:[combat("0", "A", "Jean Prélim", "Paul Prélim", etat("STATUS_FINAL", "post", {period:1}), 0),
+      combat("1", "B", "Chris Curtis", "Geoff Neal", etat("STATUS_FINAL", "post", {period:2}), 1),
+      combat("2", "B", "Diego Ferreira", "MarQuel Mederos", etat("STATUS_IN_PROGRESS", "in", {period:3})),
+      combat("3", "B", "Steve Garcia", "Yair Rodriguez", etat("STATUS_SCHEDULED", "pre", {period:0}))]}]},
+    "direct/moto":{categorie:"MotoGP", seance:"RAC", jour:"2027-01-02", fini:false, pilotes:["Marc MARQUEZ", "Fabio QUARTARARO", "Jorge MARTIN"]},
+    "direct/lol":{matchs:[{noms:["Fnatic", "Karmine Corp"], score:[0, 1], fini:false, texte:"manche 2", spoil:false}]}
+  };
+  const ajout = [["evt-f1-77-course", "f1", "f1", "Formule 1 — Course, GP : Qatar"], ["evt-tennis-5", "tennis", "open-australie", "Carlos Alcaraz – Jannik Sinner (Open d'Australie, finale messieurs)"],
+    ["ufc", "mma", "ufc", "UFC Fight Night — Rodríguez vs. Garcia"], ["moto", "moto", "motogp", "MotoGP — Course, GP : Qatar"], ["lol", "esport", "lec", "LEC Hiver 2027 — Karmine Corp – Fnatic"]]
+    .map(([id, sport, competition, title]) => ({...LIGNE, id, sport, competition, title}));
+  const {page, erreurs} = await ouvre(t, PC, {quand:"2027-01-02T16:30:00+01:00", ajout, direct:url => sources[Object.keys(sources).find(s => url.includes(s))]});
+  const voit = async id => {
+    const ligne = page.locator(".col-main .row", {has:page.locator(`[data-open="${id}"]`)});
+    await ligne.locator("[data-reveal]").waitFor();
+    const avant = (await ligne.innerText()).replace(/\s+/g, " ");
+    await ligne.locator("[data-reveal]").click();
+    return [avant, (await ligne.innerText()).replace(/\s+/g, " ")];
+  };
+  let [avant, apres] = await voit("evt-f1-77-course");
+  assert.match(avant, /tour 12/); assert.doesNotMatch(avant, /Verstappen/);
+  assert.match(apres, /1 ?M\. Verstappen 2 ?O\. Piastri 3 ?G\. Russell/);
+  [avant, apres] = await voit("evt-tennis-5");
+  assert.doesNotMatch(avant, /2e set/);
+  assert.match(apres, /2e set.*Carlos Alcaraz 1 Jannik Sinner 0/);
+  [avant, apres] = await voit("ufc");
+  assert.doesNotMatch(avant, /Neal/); assert.doesNotMatch(apres, /Prélim/);
+  assert.match(apres, /En cours : Diego Ferreira – MarQuel Mederos \(round 3\) Geoff Neal bat Chris Curtis \(round 2\)/);
+  [avant, apres] = await voit("moto");
+  assert.match(apres, /1 ?M\. MARQUEZ 2 ?F\. QUARTARARO/);
+  [avant, apres] = await voit("lol");
+  assert.match(avant, /manche 2/);
+  assert.match(apres, /Karmine Corp 1 Fnatic 0/);
+  assert.deepEqual(erreurs, []);
 });
 
 test("résumé au titre qui donne le score : caché jusqu'au résultat", async t => {
