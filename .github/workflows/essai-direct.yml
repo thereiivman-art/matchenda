@@ -1,0 +1,34 @@
+name: Essai des sources du direct (temporaire)
+on:
+  push:
+    branches: [claude/project-thread-og9ej8]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Lecture
+        env:
+          HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
+          PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
+        run: |
+          cat > e.mjs <<'J'
+          const k=process.env.HIGHLIGHTLY_KEY?.trim(), p=process.env.PANDASCORE_TOKEN?.trim();
+          console.log("clés", !!k, !!p);
+          const g=async(u,h)=>{const r=await fetch(u,{headers:h});const t=await r.text();let j;try{j=JSON.parse(t)}catch{} console.log("==",u,r.status,j?"":t.slice(0,300));return j;};
+          const H={"x-rapidapi-key":k};
+          for(const [s,d] of [["handball","2027-01-13"],["handball","2027-01-14"],["handball","2027-01-02"],["volleyball","2027-01-02"],["volleyball","2026-07-15"]]){
+            const j=await g(`https://${s}.highlightly.net/matches?date=${d}&limit=100`,H); if(!j) continue;
+            console.log(JSON.stringify(j.pagination),JSON.stringify(j.plan),JSON.stringify(j).slice(0,j.data?0:400));
+            const l={};for(const m of j.data||[]) l[m.country?.name+"/"+m.league.name]=(l[m.country?.name+"/"+m.league.name]||0)+1; console.log(JSON.stringify(l));
+            for(const m of (j.data||[]).filter(m=>/World|Nations League/.test(m.league.name)).slice(0,40)) console.log(m.date,m.homeTeam.name,"-",m.awayTeam.name,JSON.stringify(m.state));
+            for(const m of (j.data||[]).filter(m=>!/Not started|Finished/.test(m.state.description)).slice(0,4)) console.log("vif",m.date,JSON.stringify(m.state));
+          }
+          for(const e of ["running?per_page=5","past?per_page=5&sort=-begin_at"]){const j=await g("https://api.pandascore.co/lol/matches/"+e,{Authorization:"Bearer "+p});
+            for(const m of Array.isArray(j)?j:[]) console.log(m.status,m.begin_at,m.end_at,m.number_of_games,JSON.stringify(m.results),JSON.stringify((m.games||[]).map(x=>[x.status,x.winner?.id])),m.opponents.map(o=>o.opponent.id+o.opponent.name));}
+          for(const g1 of ["csgo","dota2","valorant"]){const j=await g(`https://api.pandascore.co/${g1}/matches/running?per_page=5`,{Authorization:"Bearer "+p});
+            for(const m of Array.isArray(j)?j:[]) console.log(m.status,m.number_of_games,JSON.stringify(m.results),JSON.stringify((m.games||[]).map(x=>x.status)));}
+          J
+          node e.mjs
