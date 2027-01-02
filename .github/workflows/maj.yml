@@ -60,6 +60,7 @@ jobs:
             git add rappels
             git add classements.json fiches.json combattants.json 2>/dev/null || true
             git add effectifs.json compos.json 2>/dev/null || true
+            (python3 maj/etat.py && git add etat.json) || true
             if git diff --cached --quiet; then echo "Rien de nouveau"; exit 0; fi
             git commit -m "Met à jour le calendrier (automatique)"
             git pull --rebase && git push

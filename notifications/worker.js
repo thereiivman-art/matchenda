@@ -5,7 +5,7 @@
    des appareils reliés entre eux (synchro.js).
    Mis en ligne par .github/workflows/notifications.yml. */
 import {DurableObject} from "cloudflare:workers";
-import {actionsALancer, aEnvoyer, aParis, fenetre, horairesAEnvoyer, horairesChanges, horairesDe, nettoie, resumesAEnvoyer, resultatsAttendus} from "./choix.js";
+import {actionsALancer, aEnvoyer, aParis, fenetre, horairesAEnvoyer, horairesChanges, horairesDe, nettoie, pannesAEnvoyer, resumesAEnvoyer, resultatsAttendus} from "./choix.js";
 import {direct} from "./direct.js";
 import {envoie, nouvellesCles} from "./push.js";
 import {Synchro} from "./synchro.js";
@@ -81,16 +81,25 @@ export class Service extends DurableObject {
     let c = await this.ctx.storage.get("calendrier");
     if(c && maintenant - c.lu < RELECTURE) return c;
     try{
-      const [evenements, resumes] = await Promise.all([this.lis("events.json"), this.lis("resumes.json")]);
+      const [evenements, resumes, etat] = await Promise.all([this.lis("events.json"), this.lis("resumes.json"), this.lis("etat.json").catch(() => null)]);
       const de = aParis(maintenant - 5 * 86400000).slice(0, 10), a = aParis(maintenant + 3 * 86400000).slice(0, 10);
       const aujourdhui = aParis(maintenant).slice(0, 10), connus = await this.ctx.storage.get("horaires");
       await this.ctx.storage.put("calendrier-horaires", horairesDe(evenements.events, aujourdhui));
-      c = {lu:maintenant, changes:connus ? horairesChanges(evenements.events, connus, aujourdhui) : [], nouveaux:true, evenements:fenetre(evenements.events, de, a), resumes:Object.keys(resumes)};
+      c = {lu:maintenant, changes:connus ? horairesChanges(evenements.events, connus, aujourdhui) : [], nouveaux:true, evenements:fenetre(evenements.events, de, a), resumes:Object.keys(resumes), etat};
       await this.ctx.storage.put("calendrier", c);
     }catch(e){
       console.error("calendrier", e); // on garde le précédent
     }
     return c;
+  }
+
+  async constats(){ return await this.ctx.storage.get("constats") || {}; }
+  // Ce que le service voit tomber lui-même : {source: date de début}. ok : la source remarche.
+  async signale(nom, ok, maintenant){
+    const constats = await this.ctx.storage.get("constats") || {};
+    if(ok ? !(nom in constats) : nom in constats) return;
+    if(ok) delete constats[nom]; else constats[nom] = aParis(maintenant).slice(0, 10);
+    await this.ctx.storage.put("constats", constats);
   }
 
   async resultatsAttendus(maintenant){
@@ -123,17 +132,29 @@ export class Service extends DurableObject {
       }
     }
 
+    // Pannes : celles des scripts (etat.json) et celles que le service constate lui-même (signale).
+    const constats = await this.ctx.storage.get("constats") || {}, dites = await this.ctx.storage.get("saisons-dites") || {};
+    const etat = {pannes:{...(c.etat && c.etat.pannes), ...constats}, saisons:c.etat && c.etat.saisons};
     let envois = 0;
     for(const abonne of abonnes){
       const regles = nettoie(JSON.parse(abonne.regles)); // peut dater d'une version précédente
-      for(const m of [...aEnvoyer(c.evenements, regles, maintenant), ...resumesAEnvoyer(c.evenements, regles, nouveaux), ...horairesAEnvoyer(changes, regles, maintenant)]){
+      for(const m of [...aEnvoyer(c.evenements, regles, maintenant), ...resumesAEnvoyer(c.evenements, regles, nouveaux), ...horairesAEnvoyer(changes, regles, maintenant), ...pannesAEnvoyer(etat, regles, maintenant)]){
+        if(m.unefois){ // au-delà des trois jours que durent les envois
+          m.cles = m.cles.filter(cle => !(dites[abonne.adresse] || []).includes(cle));
+          if(!m.cles.length) continue;
+        }
         const deja = m.cles.every(cle => this.sql.exec("SELECT 1 FROM envois WHERE adresse = ? AND cle = ?", abonne.adresse, cle).toArray().length);
         if(deja || envois >= MAX_ENVOIS) continue;
         envois++;
         const code = await this.envoie(abonne, m);
         if(code === 404 || code === 410) break;
-        if(code >= 200 && code <= 299) // sinon, nouvel essai au passage suivant
+        if(code >= 200 && code <= 299){ // sinon, nouvel essai au passage suivant
           for(const cle of m.cles) this.sql.exec("INSERT OR REPLACE INTO envois (adresse, cle, quand) VALUES (?, ?, ?)", abonne.adresse, cle, maintenant);
+          if(m.unefois){
+            dites[abonne.adresse] = [...(dites[abonne.adresse] || []), ...m.cles].slice(-50);
+            await this.ctx.storage.put("saisons-dites", Object.fromEntries(Object.entries(dites).filter(([adresse]) => abonnes.some(a => a.adresse === adresse))));
+          }
+        }
       }
     }
     return envois;
@@ -152,6 +173,8 @@ async function lanceActions(env, maintenant){
       headers:{Authorization:"Bearer " + env.DECLENCHEUR_TOKEN, Accept:"application/vnd.github+json", "User-Agent":"matchenda"}
     }).catch(erreur => ({ok:false, status:erreur.message}));
     if(!r.ok) console.error("action non lancée", action, r.status); // jeton expiré ? les horaires de GitHub restent en secours
+    // Refusé (401, 403, 404) : le jeton a expiré ou perdu ses droits. Une erreur passagère ne compte pas.
+    if(r.ok || [401, 403, 404].includes(r.status)) await service(env).signale("Jeton GitHub (lancement des mises à jour)", r.ok, maintenant);
   }
 }
 
@@ -169,6 +192,7 @@ export default {
     const action = requete.method + " " + new URL(requete.url).pathname;
     if(requete.method === "OPTIONS") return new Response(null, {status:204, headers:entetes});
     if(action === "GET /cle") return reponse(200, {cle:await service(env).clePublique()});
+    if(action === "GET /etat") return reponse(200, {pannes:await service(env).constats()}); // pour la page Réglages
     const source = action.match(/^GET \/direct\/(\w+)$/);
     if(source) return reponse(...await service(env).direct(source[1]));
 

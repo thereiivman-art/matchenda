@@ -196,6 +196,8 @@
   .hero .reveal{ pointer-events:auto; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:12px; border:2px solid currentColor; }
   .hero .live-result{ margin-bottom:10px; font-size:15px; font-weight:600; }
   .hero .winner{ color:inherit; }
+  .hero .sessions{ display:flex; flex-wrap:wrap; gap:2px 14px; margin-bottom:12px; font-size:14px; font-weight:600; }
+  .hero .sessions b{ font-weight:700; }
   .hero .count{ margin-left:auto; text-align:right; white-space:nowrap; font-size:15px; font-weight:700; line-height:18px; }
   .hero .count b{ display:block; font:italic 800 58px/50px var(--title); padding-right:3px; }
   @media (max-width:359px){
@@ -614,6 +616,11 @@
   .fav[aria-pressed="true"]{ color:var(--gold); }
   .dragging{ position:relative; z-index:2; background:var(--surface); border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.25); }
   .foot{ margin-top:16px; font-size:14px; color:var(--muted); }
+  .health{ padding:12px 14px; }
+  .health p{ margin:0 0 6px; font-size:15px; line-height:21px; }
+  .health p:last-child{ margin-bottom:0; }
+  .health.bad{ border-left:4px solid var(--accent, #d0202f); }
+  .health .ic{ vertical-align:-3px; }
 
   /* ---------- Souris ---------- */
   @media (hover:hover){
@@ -1043,6 +1050,49 @@
     }).catch(function(err){ console.error("resumes.json", err); });
   }
 
+  /* État des sources, pour Réglages : etat.json (maj/etat.py) dit les sources en panne et les saisons à renouveler ;
+     GitHub dit quand la dernière mise à jour complète a fini ; le service de notifications dit ce qu'il constate
+     lui-même (jeton expiré). Ces deux derniers ne sont lus qu'en ouvrant Réglages, dix minutes d'écart au moins. */
+  var health = {faults:null, seasons:{}, own:null, run:null, asked:0};
+  function loadHealth(){
+    fetch("etat.json", {cache:"no-cache"}).then(function(r){
+      if(!r.ok) throw new Error("HTTP "+r.status);
+      return r.json();
+    }).then(function(data){
+      health.faults = data.pannes || {}; health.seasons = data.saisons || {};
+      if(state.view==="settings") refresh();
+    }).catch(function(err){ console.error("etat.json", err); });
+  }
+  function askHealth(){
+    if(Date.now()-health.asked<600000) return;
+    health.asked = Date.now();
+    var shown = function(){ if(state.view==="settings") refresh(); };
+    var site = location.hostname.match(/^([\w-]+)\.github\.io$/), repo = location.pathname.split("/")[1];
+    if(site && repo) getJson("https://api.github.com/repos/"+site[1]+"/"+repo+"/actions/workflows/maj.yml/runs?branch=main&status=completed&per_page=1").then(function(data){
+      var run = data.workflow_runs && data.workflow_runs[0];
+      if(run){ health.run = {at:run.updated_at, ok:run.conclusion==="success"}; shown(); }
+    }).catch(function(err){ console.error("GitHub", err); });
+    if(push.url) getJson(push.url+"/etat").then(function(data){ health.own = data.pannes || {}; shown(); }, function(err){
+      console.error("notifications", err); health.own = false; shown();
+    });
+  }
+  function healthCard(){
+    var day = function(d){ var x = new Date(d+"T00:00:00"); return dayNumber(x)+" "+MONTHS[x.getMonth()]; };
+    var faults = Object.assign({}, health.faults, health.own || {}), lines = Object.keys(faults).sort().map(function(name){
+      return '<p><b>'+esc(name)+'</b> ne répond plus depuis le '+day(faults[name])+'. L\'appli garde les dernières données reçues.</p>';
+    });
+    Object.keys(health.seasons).sort().forEach(function(key){
+      var c = compOf.apply(null, key.split("::"));
+      lines.push('<p><b>'+esc(c ? c.label : key)+'</b> : dernier match le '+day(health.seasons[key])+'. La saison suivante reste à régler dans le script de mise à jour.</p>');
+    });
+    if(health.own===false) lines.push('<p><b>Service de notifications</b> injoignable pour le moment.</p>');
+    if(health.run && !health.run.ok && !lines.length) lines.push('<p>La dernière mise à jour a échoué. La suivante réessaiera.</p>');
+    var last = health.run ? 'Dernière mise à jour complète le '+fmtUpdated(health.run.at)+'.' : metaInfo && metaInfo.updatedAt ? 'Dernier changement du calendrier le '+fmtUpdated(metaInfo.updatedAt)+'.' : '';
+    return '<h2 class="section">État des sources</h2><div class="panel health'+(lines.length ? ' bad' : '')+'">'+
+      (lines.length ? lines.join("") : health.faults ? '<p>'+icon(CHECK, "s")+' Toutes les sources répondent.</p>' : '<p>Vérification…</p>')+
+      (last ? '<p class="note">'+last+'</p>' : '')+'</div>';
+  }
+
   // Classements : classements.json, {classements: {id de la compétition: tableau}} (voir maj/classements.py).
   var standings = {}, riderCountry = {}, riders = null; // riders : pilotes à suivre, {id de la compétition: [noms]} ; null = pas encore lus
   function loadStandings(){
@@ -1085,6 +1135,7 @@
     TODAY = startOfToday();
     loadRecaps();
     loadStandings();
+    loadHealth();
     fetch("events.json", {cache:"no-cache"}).then(function(r){
       if(!r.ok) throw new Error("HTTP "+r.status);
       offline = r.headers.has("X-Hors-Ligne");
@@ -1128,7 +1179,7 @@
              sportOrder:[], compOrder:{}, hideScores:true, colors:{}, // colors : {sport: "#RRGGBB"}, seulement les couleurs changées
              seen: {}, watched:{}, teams:[], channels:[], calView:"month", // teams : "rugby::Stade Toulousain"
              // notifications : délais avant le début, et ce qui les déclenche ; events = {id: délais} pour un match réglé à part
-             notif:{on:false, delays:[15], teams:true, important:true, comps:[], events:{}, morning:false, recap:false, times:true, quiet:true} };
+             notif:{on:false, delays:[15], teams:true, important:true, comps:[], events:{}, morning:false, recap:false, times:true, quiet:true, faults:true} };
   }
 
   var firstVisit = false; // rien d'enregistré : l'écran de bienvenue s'affiche
@@ -1948,12 +1999,32 @@
       return isEnabled(e) && isNext(e) && (!sportId || e.sport===sportId);
     }));
     var big = next.filter(function(e){ return isFollowed(e) || isBig(e); });
-    if(!big.length) return next[0];
+    if(!big.length) return raceOf(next[0]);
     var order = orderedSports().map(function(s){ return s.id; });
     function period(e){ var n = daysUntil(e); return n<=0 ? 0 : n===1 ? 1 : 1+Math.ceil(n/7); }
-    return big.sort(function(a,b){
+    return raceOf(big.sort(function(a,b){
       return period(a)-period(b) || order.indexOf(a.sport)-order.indexOf(b.sport) || isFollowed(b)-isFollowed(a) || next.indexOf(a)-next.indexOf(b);
-    })[0];
+    })[0]);
+  }
+
+  /* Week-end de Grand Prix : l'affiche est la course, ses autres séances sont rappelées dessous.
+     Séances de la même compétition et du même Grand Prix, à trois jours près. */
+  function gpSessions(e){
+    var t = e && /^(moto|f1)$/.test(e.sport) && splitTitle(e);
+    if(!t || t.duel || t.lines.length!==2 || !/^GP /.test(t.lines[0])) return [];
+    return chronological(state.events.filter(function(x){
+      return x.competition===e.competition && Math.abs(daysUntil(x)-daysUntil(e))<=3 && splitTitle(x).lines[0]===t.lines[0];
+    }));
+  }
+  function raceOf(e){
+    var race = gpSessions(e).find(function(x){ return splitTitle(x).lines[1]==="Course" && isNext(x); });
+    return race || e;
+  }
+  function sessionsLine(e){
+    var before = gpSessions(e).filter(function(x){ return x!==e && isNext(x) && hasTime(x); });
+    return before.length ? '<div class="sessions">'+before.map(function(x){
+      return '<span>'+DOW_SHORT[dayOf(x).getDay()]+' '+x.time+' <b>'+esc(splitTitle(x).lines[1].toLowerCase())+'</b></span>';
+    }).join("")+'</div>' : '';
   }
 
   function heroCard(e){
@@ -1963,7 +2034,7 @@
     var count = e.status==="live" ? "<b>Direct</b>" : score ? "<b>"+score+"</b>"+(onMinute(e) || liveWord(e)) : isOn(e) ? onTile(e) : (timed ? "<b>"+e.time+"</b>" : "")+left;
     return '<section class="hero" '+paint(e.sport, e.competition)+'><button class="open" data-open="'+e.id+'" aria-label="Voir la fiche : '+esc(lineOf(e))+'"></button>'+
       '<div class="comp">'+compLabel(e)+'</div><h2'+longClass(e)+'>'+shownTitle(e).lines.map(function(l){ return '<span>'+esc(l)+'</span>'; }).join("")+'</h2>'+
-      (d.result || d.detail ? '<div class="live-result">'+(d.result || esc(d.detail))+'</div>' : '')+
+      (d.result || d.detail ? '<div class="live-result">'+(d.result || esc(d.detail))+'</div>' : '')+sessionsLine(e)+
       '<div class="low"><div class="when">'+(timed ? cap(dateText(e, longDate)) : whenText(e, longDate))+'</div><div class="foot-line">'+
       (channels.list.length ? '<div class="channels">'+channelLink(channels.list[0], "channel", "")+'</div>' : '')+revealButton(e)+'<div class="count">'+count+'</div></div></div></section>';
   }
@@ -2075,20 +2146,25 @@
       return events.length ? '<h2 class="section">'+title+allScoresButton(events)+'</h2><div class="recaps '+cls+'">'+events.map(recapCard).join("")+'</div>' : "";
     }
     yesterday = recapList("Hier <small>"+longDate(addDays(TODAY, -1))+"</small> ", "yesterday", past.filter(function(e){ return daysUntil(e)===-1; }));
-    catchUp = recapList("À rattraper ", "older", past.filter(function(e){ return daysUntil(e)!==-1; }));
+    catchUp = recapList("À rattraper ", "older", past.filter(function(e){ return daysUntil(e)<-1; })); // ceux du jour : « Terminés aujourd'hui »
     if(yesterday || catchUp) catchUp += '<button class="wide-btn" data-go="results">Voir tous les résultats</button>';
 
     // Un jour de l'accueil, max évènements au plus.
     function daySection(n, max){
-      var date = addDays(TODAY, n), events = eventsForDate(iso(date));
-      if(!events.length) return "";
+      var date = addDays(TODAY, n), all = eventsForDate(iso(date));
+      if(!all.length) return "";
+      // Aujourd'hui, les matchs finis ont leur bloc juste dessous : c'est eux qu'on cherche en ouvrant l'appli le soir.
+      var done = n ? [] : all.filter(function(e){ return e.status==="finished" || isOver(e); }).reverse();
+      var events = all.filter(function(e){ return done.indexOf(e)<0; }), shownDone = done.slice(0, wide.matches ? 12 : 6);
       // Jour chargé : les plus importants seulement, la suite est dans le calendrier.
       var weight = function(e){ return (isOn(e) ? 8 : 0)+(e.status==="finished" || isOver(e) ? 0 : 4)+(isFollowed(e) ? 3 : 0)+(isBig(e) ? 2 : 0)+(isFav(e) ? 1 : 0); };
       var kept = sortByPreference(events.slice()).sort(function(a,b){ return weight(b)-weight(a); }).slice(0, max);
       listed += kept.length;
-      return '<h2 class="section">'+(n>1 ? cap(longDate(date)) : (n ? "Demain" : "Aujourd'hui")+' <small>'+longDate(date)+'</small>')+'</h2><div class="rows">'+
-        events.filter(function(e){ return kept.indexOf(e)>=0; }).map(function(e){ return row(e, timeTile(e)); }).join("")+'</div>'+
-        (events.length>kept.length ? '<button class="wide-btn" data-see-day="'+iso(date)+'">Voir les '+events.length+' évènements</button>' : '');
+      return (events.length ? '<h2 class="section">'+(n>1 ? cap(longDate(date)) : (n ? "Demain" : "Aujourd'hui")+' <small>'+longDate(date)+'</small>')+'</h2><div class="rows">'+
+        events.filter(function(e){ return kept.indexOf(e)>=0; }).map(function(e){ return row(e, timeTile(e)); }).join("")+'</div>' : '')+
+        (shownDone.length ? '<h2 class="section">Terminés aujourd\'hui '+allScoresButton(shownDone)+'</h2><div class="rows done-today">'+
+          shownDone.map(function(e){ return row(e, timeTile(e)); }).join("")+'</div>' : '')+
+        (events.length>kept.length || done.length>shownDone.length ? '<button class="wide-btn" data-see-day="'+iso(date)+'">Voir les '+all.length+' évènements</button>' : '');
     }
     var listed = 0, last = 1, later = "";
     days = daySection(0, wide.matches ? 24 : 6)+daySection(1, wide.matches ? 12 : 3);
@@ -3046,7 +3122,11 @@
   function renderWeek(byDay){
     var monday = mondayOf(selectedDay()), days = [], all = [];
     for(var i=0;i<7;i++){ var key = iso(addDays(monday, i)); days.push(key); all = all.concat(byDay[key] || []); }
-    if(!wide.matches) return days.map(function(key){
+    // Téléphone : les jours déjà passés et vides du début de la semaine tiennent en une ligne, aujourd'hui reste en haut.
+    var gone = 0, today = iso(TODAY), dayName = function(key){ return longDate(new Date(key+"T00:00:00")).split(" ")[0]; };
+    while(gone<7 && days[gone]<today && !(byDay[days[gone]] || []).length) gone++;
+    if(gone<2 || gone===7) gone = 0;
+    if(!wide.matches) return (gone ? '<p class="empty-day">'+cap(dayName(days[0]))+' à '+dayName(days[gone-1])+' <span>'+emptyWord()+'</span></p>' : '')+days.slice(gone).map(function(key){
       var list = byDay[key] || [], title = cap(longDate(new Date(key+"T00:00:00")));
       return list.length ? '<h2 class="section">'+title+(key===iso(TODAY) ? " <small>aujourd'hui</small>" : "")+allScoresButton(list)+'</h2><div class="rows">'+list.map(function(e){ return row(e, timeTile(e)); }).join("")+'</div>'
         : '<p class="empty-day">'+title+' <span>'+emptyWord()+'</span></p>';
@@ -3522,8 +3602,9 @@
     }).join("")+'</div>';
     var end = '<button class="wide-btn" id="reset">'+(state.confirmReset ? "Toucher encore pour tout réinitialiser"+(link && link.devices>1 ? ", sur tous vos appareils" : "") : "Réinitialiser les réglages")+'</button>';
     end += '<button class="wide-btn" id="checkUpdate"><span aria-live="polite">Vérifier les mises à jour</span></button>';
-    end += '<p class="foot">L\'appli se met à jour toute seule. '+(metaInfo && metaInfo.updatedAt ? 'Calendrier mis à jour le '+fmtUpdated(metaInfo.updatedAt)+'. ' : '')+
-      'Heures de Paris. Sources : MotoGP, WorldSBK, ESPN (F1, tennis), World Aquatics, LA28, World Rugby, LNR, FFR, UEFA, FFF, UFC, ONE, EPCR, IHF, EHF, Volleyball World.</p>';
+    askHealth();
+    end = healthCard()+end;
+    end += '<p class="foot">L\'appli se met à jour toute seule. Heures de Paris. Sources : MotoGP, WorldSBK, ESPN (F1, tennis), World Aquatics, LA28, World Rugby, LNR, FFR, UEFA, FFF, UFC, ONE, EPCR, IHF, EHF, Volleyball World.</p>';
     return wide.matches ? cols(sports+end, html) : html+sports+end;
   }
 
@@ -3630,7 +3711,7 @@
     return callPush("PUT", "/abonnement", {adresse:sub.endpoint, p256dh:sub.keys.p256dh, auth:sub.keys.auth, regles:{
       delais:n.delays, equipes:n.teams ? prefs.teams : [], competitions:n.comps,
       pilotes:n.teams ? riddenComps(ridden) : [], coupees:off, evenements:n.events,
-      importants:n.important, matin:n.morning, resumes:n.recap, horaires:n.times, silence:n.quiet, masque:prefs.hideScores, vus:Object.keys(prefs.seen).slice(-300)
+      importants:n.important, matin:n.morning, resumes:n.recap, horaires:n.times, pannes:n.faults, silence:n.quiet, masque:prefs.hideScores, vus:Object.keys(prefs.seen).slice(-300)
     }});
   }
   var syncTimer = 0;
@@ -3744,7 +3825,8 @@
     var side = '<h2 class="section">Autres notifications</h2><div class="panel">'+
       line("morning", "Programme du jour à 9 h", "Une seule notification, avec la liste de vos matchs de la journée. Rien les jours sans match.")+
       line("recap", "Résumé vidéo en ligne", "Quand la vidéo d\'un de vos matchs joués vient de sortir. Le message ne dit pas le résultat.")+
-      line("times", "Horaire fixé ou changé", "Pour vos équipes et sportifs, et les matchs réglés depuis leur fiche.")+'</div>';
+      line("times", "Horaire fixé ou changé", "Pour vos équipes et sportifs, et les matchs réglés depuis leur fiche.")+
+      line("faults", "Source en panne", "Quand une source du calendrier ne répond plus depuis 3 jours, ou qu\'une saison est à renouveler. Le détail est dans Réglages.")+'</div>';
     side += '<h2 class="section">La nuit</h2><div class="panel">'+
       line("quiet", "Silence de minuit à 8 h", "Sauf pour un match que vous avez réglé depuis sa fiche.")+'</div>';
     side += '<h2 class="section">Cet appareil</h2><button class="wide-btn" id="notifTest" style="margin-top:0">Envoyer une notification d\'essai</button><button class="wide-btn" id="notifOff">Couper les notifications</button>'+message;

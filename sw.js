@@ -5,7 +5,7 @@
 // l'en-tête X-Hors-Ligne, que la page signale.
 var COPIE = "matchenda-1";
 var ATTENTE = 8000; // réseau trop lent : au-delà, la copie s'il y en a une
-var FICHIERS = /\/(index\.html|events\.json|resumes\.json|classements\.json|fiches\.json|combattants\.json|effectifs\.json|compos\.json|regles\.json|notifications\.json|logo[^\/]*\.(svg|png)|manifest\.webmanifest|drapeaux\/[a-z]+\.svg)?$/;
+var FICHIERS = /\/(index\.html|events\.json|resumes\.json|classements\.json|fiches\.json|combattants\.json|effectifs\.json|compos\.json|regles\.json|notifications\.json|etat\.json|logo[^\/]*\.(svg|png)|manifest\.webmanifest|drapeaux\/[a-z]+\.svg)?$/;
 
 self.addEventListener("install", function(ev){
   // La première visite a lieu avant sw.js : sans cela, l'appli ne s'ouvrirait hors ligne qu'à la deuxième.

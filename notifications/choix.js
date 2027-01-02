@@ -37,6 +37,7 @@ export function nettoie(r){
     pilotes: liste(r.pilotes, texte), // compétitions des pilotes suivis
     coupees: liste(r.coupees, texte),
     importants: !!r.importants, matin: !!r.matin, resumes: !!r.resumes, horaires: !!r.horaires, silence: !!r.silence,
+    pannes: r.pannes !== false, // un abonnement d'avant ce réglage est prévenu aussi
     masque: r.masque !== false, vus: liste(r.vus, texte), // résultats masqués dans l'appli, sauf ceux déjà vus
     evenements
   };
@@ -155,6 +156,30 @@ export function horairesAEnvoyer(changes, r, maintenant){
   if(utiles.length >= 3) return [{cles:utiles.map(cles), titre:`${utiles.length} horaires fixés ou changés`, corps:enListe(utiles.map(e => `${ligne(e, r, [])} : ${moment(e)}`))}];
   return utiles.map(e => ({cles:[cles(e)], titre:/\d\d:\d\d$/.test(e.avant) ? "Horaire changé" : "Horaire fixé",
     corps:`${ligne(e, r, [])} : ${moment(e)} (${competition(e)})`, id:e.id}));
+}
+
+/* ---------- Pannes ---------- */
+
+const ATTENTE_PANNE = 3; // jours : une source refuse parfois les requêtes un moment, la mise à jour suivante rattrape
+/* etat : contenu d'etat.json (maj/etat.py), plus ce que le service constate lui-même ({source: date}).
+   Un message par état : les clés changent quand une panne s'ajoute, et le service oublie ses envois au bout
+   de trois jours, ce qui fait un rappel tant que rien n'est réparé. De jour seulement. */
+export function pannesAEnvoyer(etat, r, maintenant){
+  const paris = aParis(maintenant), aujourdhui = paris.slice(0, 10), heure = Number(paris.slice(11, 13));
+  if(!r.pannes || !etat || heure < 9 || heure >= 21) return [];
+  const limite = new Date(Date.parse(aujourdhui + "T12:00Z") - ATTENTE_PANNE * 86400000).toISOString().slice(0, 10);
+  const date = v => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v);
+  const durables = Object.entries(etat.pannes || {}).filter(([nom, depuis]) => texte(nom) && date(depuis) && depuis <= limite).sort();
+  const saisons = Object.entries(etat.saisons || {}).filter(([comp, fin]) => texte(comp) && date(fin)).sort();
+  const messages = [];
+  if(durables.length) messages.push({cles:durables.map(([nom, depuis]) => `panne|${nom}|${depuis}`),
+    titre:durables.length > 1 ? `${durables.length} sources en panne` : "Source en panne",
+    corps:enListe(durables.map(([nom, depuis]) => `${nom}, depuis le ${enLettres(depuis).replace(/^\S+ /, "")}`)) + "\nDétail dans Réglages."});
+  // Une saison finie se signale une fois : le service garde la liste de celles déjà annoncées (champ « une fois »).
+  if(saisons.length) messages.push({cles:saisons.map(([comp, fin]) => `saison|${comp}|${fin}`), unefois:true,
+    titre:"Saison à renouveler", corps:enListe(saisons.map(([comp]) => (compOf(...comp.split("::")) || {label:comp}).label.replace(/ \(.*/, ""))) +
+      "\nLe script de mise à jour attend les réglages de la saison suivante."});
+  return messages;
 }
 
 // Les évènements des jours utiles. Le match qu'une affiche dévoilerait peut être plus ancien : on note

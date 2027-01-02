@@ -1,6 +1,8 @@
 """Tests hors ligne : python3 -m unittest discover maj"""
 import unittest
+import urllib.error
 from datetime import date
+from unittest import mock
 
 import classements as c
 
@@ -187,6 +189,37 @@ class Tennis(unittest.TestCase):
         self.assertEqual((t["saison"], t["groupes"][0]["lignes"]),
                          ("24 décembre 2026", [{"rang": 1, "nom": "Arthur Fils", "valeurs": [10350], "pays": "FR"}, {"rang": 2, "nom": "Sans Drapeau", "valeurs": [900]}]))
         self.assertIsNone(c.table_tennis({"ranks": []}))
+
+    def test_entre_deux_saisons(self):
+        """Début janvier, ESPN ne donne aucun classement : on garde le précédent, sans parler de panne."""
+        with mock.patch.object(c.maj, "lire", return_value={"rankings": []}):
+            self.assertIsNone(c.lire_tennis("atp"))
+            self.assertIsNone(c.table_tennis(c.lire_tennis("atp")))
+            self.assertEqual(c.joueurs_tennis(), ({}, {}))
+
+
+class Moto(unittest.TestCase):
+    def test_saison_pas_commencee(self):
+        """Avant la première course, le classement de la saison est « introuvable » : vide, pas en panne."""
+        introuvable = urllib.error.HTTPError("https://x", 404, "Not Found", {}, None)
+        with mock.patch.object(c.maj, "lire", side_effect=introuvable):
+            self.assertEqual(c.classement_moto("https://x"), [])
+        with mock.patch.object(c.maj, "lire", side_effect=urllib.error.HTTPError("https://x", 500, "Erreur", {}, None)):
+            self.assertRaises(urllib.error.HTTPError, c.classement_moto, "https://x")
+
+    def test_garde_la_saison_precedente(self):
+        pilote = {"position": 1, "points": 300, "rider": {"full_name": "Fabio Quartararo", "country": {"iso": "FR"}}}
+        def lire(url):
+            if url.endswith("seasons"):
+                return [{"year": 2026, "id": "s26"}, {"year": 2027, "id": "s27"}]
+            if "categories" in url:
+                return [{"name": "MotoGP™", "id": "gp"}]
+            if "season=s27" in url:
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            return {"classification": {"rider": [pilote]}}
+        with mock.patch.object(c.maj, "lire", side_effect=lire):
+            tables = c.moto(date(2027, 1, 2))
+        self.assertEqual(tables["motogp"]["saison"], "2026")
 
 
 if __name__ == "__main__":

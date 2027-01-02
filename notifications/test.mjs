@@ -2,7 +2,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {actionsALancer, aEnvoyer, aParis, depuisParis, fenetre, horairesAEnvoyer, horairesChanges, horairesDe, jourDe, nettoie, resumesAEnvoyer, resultatsAttendus} from "./choix.js";
+import {actionsALancer, aEnvoyer, aParis, depuisParis, fenetre, horairesAEnvoyer, horairesChanges, horairesDe, jourDe, nettoie, pannesAEnvoyer, resumesAEnvoyer, resultatsAttendus} from "./choix.js";
 import {chiffre, depuisBase64url, versBase64url} from "./push.js";
 import {compOf, oneLine} from "./partage.js";
 import "./test-synchro.mjs";
@@ -166,4 +166,19 @@ test("résultats cherchés après la fin, jusqu'à ce qu'ils arrivent", () => {
   assert.equal(resultatsAttendus(e, a("2027-01-02", "16:30")), false);
   assert.equal(resultatsAttendus([{...e[0], status:"finished"}], a("2027-01-02", "16:25")), false);
   assert.equal(resultatsAttendus(e, a("2027-01-02", "18:25")), false);
+});
+
+test("source en panne : après trois jours, de jour, et une saison à renouveler", () => {
+  const etat = {pannes:{MotoGP:"2027-01-01", ESPN:"2027-01-03"}, saisons:{}}, r = regles();
+  assert.equal(pannesAEnvoyer(etat, r, a("2027-01-03", "10:00")).length, 0);       // deux jours : trop tôt
+  assert.equal(pannesAEnvoyer(etat, r, a("2027-01-04", "07:00")).length, 0);       // pas avant 9 h
+  assert.deepEqual(pannesAEnvoyer(etat, r, a("2027-01-04", "10:00")), [{cles:["panne|MotoGP|2027-01-01"], titre:"Source en panne",
+    corps:"MotoGP, depuis le 1er janvier\nDétail dans Réglages."}]);
+  assert.equal(pannesAEnvoyer(etat, r, a("2027-01-06", "10:00"))[0].titre, "2 sources en panne");
+  assert.equal(pannesAEnvoyer(etat, regles({pannes:false}), a("2027-01-04", "10:00")).length, 0);
+  assert.equal(pannesAEnvoyer(null, r, a("2027-01-04", "10:00")).length, 0);
+  assert.equal(pannesAEnvoyer({pannes:{"<b>":"hier"}}, r, a("2027-01-04", "10:00")).length, 0); // date illisible
+  const saison = pannesAEnvoyer({saisons:{"rugby::top14":"2027-06-26"}}, r, a("2027-08-01", "10:00"));
+  assert.deepEqual([saison[0].cles, saison[0].unefois, saison[0].corps.split("\n")[0]], [["saison|rugby::top14|2027-06-26"], true, "Top 14"]);
+  assert.equal(nettoie({}).pannes, true); // un abonnement d'avant ce réglage est prévenu
 });

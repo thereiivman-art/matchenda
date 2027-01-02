@@ -132,7 +132,7 @@ def lire(url, **entetes):
             with urllib.request.urlopen(requete, timeout=30) as reponse:
                 return json.load(reponse)
         except (OSError, ValueError) as erreur:
-            if essai == 4:
+            if essai == 4 or getattr(erreur, "code", None) == 404:  # introuvable : insister n'y change rien
                 raise
             time.sleep(65 if getattr(erreur, "code", None) == 429 else 10)
 
@@ -745,7 +745,7 @@ def tournoi_tennis(evenements, comp, tournoi, aujourdhui):
 
 def allege_tennis(evenements):
     """Ne garde les premiers tours que du dernier tournoi : ils pèsent plus que tout le reste."""
-    premiers = [e for e in evenements if e.get("followOnly")]
+    premiers = [e for e in evenements if e.get("followOnly") and e["sport"] == "tennis"]
     dernier = max((e["date"] for e in premiers), default=None)
     for e in premiers:
         if jours(e["date"], dernier) > 30:
@@ -1022,7 +1022,8 @@ def maj_ufc(evenements, aujourdhui, ecarts):
 
 # ---------- LoL (PandaScore) ----------
 
-# LCK et LPL jouent presque chaque jour : seules leurs phases finales sont ajoutées.
+# LCK et LPL jouent presque chaque jour : leurs phases finales sont pour tous, leur saison régulière
+# (« followOnly ») seulement pour qui suit une des deux équipes.
 LOL = {
     4197: {"comp": "lec", "nom": "LEC", "lieu": "Riot Games Arena, Berlin"},
     4198: {"comp": "lcs", "nom": "LCS", "lieu": "États-Unis"},
@@ -1078,8 +1079,7 @@ def reporte_lol(evenements, matchs):
         if not e:
             if m["status"] != "not_started" or "Promotion" in m["serie"]["full_name"]:
                 continue
-            if ligue.get("finales_seulement") and m["tournament"]["name"] != "Playoffs":
-                continue
+            discret = bool(ligue.get("finales_seulement")) and m["tournament"]["name"] != "Playoffs"
             sur_place = jour_lol(comp, m["scheduled_at"])
             provisoires = remplaces.get((comp, sur_place))
             if provisoires is None:
@@ -1094,6 +1094,8 @@ def reporte_lol(evenements, matchs):
             e = {"id": ident, "sport": "esport", "competition": comp, "title": titre,
                  "venue": lieux[0] if lieux else ligue["lieu"], "date": jour, "time": heure,
                  "status": "upcoming", "important": " — Finale : " in titre}
+            if discret:
+                e["followOnly"] = True
             position = evenements.index(provisoires[0]) if provisoires and provisoires[0] in evenements else len(evenements)
             evenements.insert(position, e)
         utilises.add(e["id"])
@@ -1130,6 +1132,13 @@ def maj_lol(evenements, aujourdhui, ecarts):
             break
         page += 1
     reporte_lol(evenements, matchs)
+    allege_lol(evenements, aujourdhui)
+
+
+def allege_lol(evenements, aujourdhui):
+    """La saison régulière de LCK et de LPL ne reste que six semaines : assez pour le « dernier match » d'une équipe suivie."""
+    limite = (aujourdhui - timedelta(days=42)).isoformat()
+    evenements[:] = [e for e in evenements if not (e.get("followOnly") and e["sport"] == "esport" and e["date"] < limite)]
 
 
 # ---------- Contrôles et écriture ----------
