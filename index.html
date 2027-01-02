@@ -185,28 +185,24 @@
   .hero .open{ position:absolute; inset:0; border-radius:18px; }
   .hero > *:not(.open){ position:relative; pointer-events:none; }
   .hero a, .hero .act{ pointer-events:auto !important; }
-  /* Police du texte, sans gras ni italique, dans tout l'encadré : demande de Xavier. */
-  .hero, .hero .channel, .hero .sessions b, .hero .count b{ font-weight:500; }
-  .hero .comp{ font-size:14px; }
-  .hero h2, .sheet-head h2{ margin:10px 0 8px; overflow-wrap:break-word; }
-  .hero h2{ font-size:29px; line-height:35px; font-weight:500; }
-  .sheet-head h2{ font:italic 800 41px/38px var(--title); }
-  .hero h2.long{ font-size:25px; line-height:31px; }
-  .sheet-head h2.long{ font-size:34px; line-height:33px; }
+  .hero .comp{ font-size:14px; font-weight:700; }
+  .hero h2, .sheet-head h2{ font:italic 800 41px/38px var(--title); margin:10px 0 8px; overflow-wrap:break-word; }
+  .hero h2.long, .sheet-head h2.long{ font-size:34px; line-height:33px; }
   .hero h2 span, .sheet-head h2 span{ display:block; }
   .hero .low{ margin-top:auto; }
-  .hero .when{ font-size:15px; }
+  .hero .when{ font-size:15px; font-weight:600; }
   .hero .foot-line{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px; margin-top:12px; }
   .hero .channels{ margin-top:0; }
   .hero .reveal{ pointer-events:auto; width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:12px; border:2px solid currentColor; }
-  .hero .live-result{ margin-bottom:10px; font-size:15px; }
+  .hero .live-result{ margin-bottom:10px; font-size:15px; font-weight:600; }
   .hero .winner{ color:inherit; }
-  .hero .sessions{ display:flex; flex-wrap:wrap; gap:2px 14px; margin-bottom:12px; font-size:14px; }
-  .hero .count{ margin-left:auto; text-align:right; white-space:nowrap; font-size:15px; line-height:18px; }
-  .hero .count b{ display:block; font-size:42px; line-height:46px; }
+  .hero .sessions{ display:flex; flex-wrap:wrap; gap:2px 14px; margin-bottom:12px; font-size:14px; font-weight:600; }
+  .hero .sessions b{ font-weight:700; }
+  .hero .count{ margin-left:auto; text-align:right; white-space:nowrap; font-size:15px; font-weight:700; line-height:18px; }
+  .hero .count b{ display:block; font:italic 800 58px/50px var(--title); padding-right:3px; }
   @media (max-width:359px){
     .hero .count{ font-size:13px; line-height:16px; }
-    .hero .count b{ font-size:36px; line-height:40px; }
+    .hero .count b{ font-size:48px; line-height:42px; }
   }
   .channels{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .channel{
@@ -243,7 +239,7 @@
   .step small{ display:block; margin-left:17px; font-size:14px; font-weight:500; line-height:18px; }
   a.reveal.watched{ color:var(--muted); opacity:.75; }
   .sheet-head .duel.lost{ color:inherit; }
-  .hero h2 .duel, .sheet-head h2 .duel{ display:flex; font-weight:500; }
+  .sheet-head h2 .duel{ display:flex; font-weight:500; }
   .sheet-head h2 .duel.won{ font-weight:800; }
   .sheet-head .winner{ color:inherit; }
   .free-result{ display:block; margin-top:4px; font-weight:600; color:var(--ink-soft); }
@@ -680,11 +676,11 @@
     .update{ left:256px; right:24px; bottom:24px; }
 
     .hero{ min-height:0; padding:18px 24px; }
-    .hero h2{ font-size:38px; line-height:46px; margin:6px 0 4px; }
-    .hero h2.long{ font-size:34px; line-height:42px; }
+    .hero h2{ font-size:54px; line-height:50px; margin:6px 0 4px; }
+    .hero h2.long{ font-size:46px; line-height:43px; }
     .hero .comp, .hero .when, .hero .count{ font-size:17px; }
     .hero .count{ margin-top:-60px; line-height:20px; }
-    .hero .count b{ font-size:64px; line-height:70px; }
+    .hero .count b{ font-size:88px; line-height:76px; }
     .recaps{ display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); margin:0; padding:0; overflow:visible; }
     .recap{ width:auto; }
     .recaps.older .recap:nth-child(n+10){ display:none; }
@@ -737,10 +733,10 @@
   }
   @media (min-width:1000px) and (max-width:1249px){
     .cell .tags > span{ font-size:13px; }
-    .hero h2{ font-size:32px; line-height:39px; }
-    .hero h2.long{ font-size:27px; line-height:33px; }
+    .hero h2{ font-size:44px; line-height:41px; }
+    .hero h2.long{ font-size:36px; line-height:34px; }
     .hero .count{ margin-top:0; }
-    .hero .count b{ font-size:54px; line-height:60px; }
+    .hero .count b{ font-size:76px; line-height:64px; }
   }
 </style>
 </head><body>
@@ -2040,7 +2036,7 @@
     var t = shownTitle(e), d = duelLines(e), score = scoreShown(e) && !d.result && scoreOf(e).replace(/ \(.*/, "");
     var count = e.status==="live" ? "<b>Direct</b>" : score ? "<b>"+score+"</b>"+(onMinute(e) || liveWord(e)) : isOn(e) ? onTile(e) : (timed ? "<b>"+e.time+"</b>" : "")+left;
     return '<section class="hero" '+paint(e.sport, e.competition)+'><button class="open" data-open="'+e.id+'" aria-label="Voir la fiche : '+esc(lineOf(e))+'"></button>'+
-      '<div class="comp">'+compLabel(e)+'</div><h2'+longClass(e)+'>'+t.lines.map(function(l){ return '<span'+(t.duel ? ' class="duel"' : '')+'>'+esc(l)+'</span>'; }).join("")+'</h2>'+
+      '<div class="comp">'+compLabel(e)+'</div><h2'+longClass(e)+'>'+t.lines.map(function(l){ return '<span>'+esc(l)+'</span>'; }).join("")+'</h2>'+
       (d.result || d.detail ? '<div class="live-result">'+(d.result || esc(d.detail))+'</div>' : '')+sessionsLine(e)+
       '<div class="low"><div class="when">'+(timed ? cap(dateText(e, longDate)) : whenText(e, longDate))+'</div><div class="foot-line">'+
       (channels.list.length ? '<div class="channels">'+channelLink(channels.list[0], "channel", "")+'</div>' : '')+revealButton(e)+'<div class="count">'+count+'</div></div></div></section>';

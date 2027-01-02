@@ -415,9 +415,9 @@ test("le gagnant est en gras, seulement quand le résultat est affiché", async 
 });
 
 test("aucun nom en gras avant la fin du match, puis le gagnant seul", async t => {
-  // Les noms affichés en gras (graisse lue à l'écran), partout dans la page et dans la fiche ouverte.
+  // Les noms affichés en gras (graisse lue à l'écran), dans la page et la fiche ouverte. Le grand encadré, lui, reste en gras (choix de Xavier).
   const gras = page => page.locator("#main, #sheet").evaluateAll(zones => zones.flatMap(z =>
-    [...z.querySelectorAll(".hero h2 .duel, .duel > span:first-child, .row .name, .step, .step *, .side > span:first-child")]
+    [...z.querySelectorAll(".duel > span:first-child, .row .name, .step, .step *, .side > span:first-child")]
       .filter(x => x.textContent.trim() && getComputedStyle(x).fontWeight>=600).map(x => x.firstChild.textContent)));
   const pilote = (n, order) => ({order, athlete:{displayName:n, shortName:n.replace(/^(\S)\S* /, "$1. ")}});
   let fini = false;
@@ -665,10 +665,6 @@ test("moto : l'affiche est la course du Grand Prix, ses séances dessous", async
   assert.match(affiche, /GP Thaïlande Course/);
   assert.match(affiche, /ven\. 10:00 qualification du sprint/);
   assert.match(affiche, /Dimanche 7 mars/);
-  // Tout l'encadré dans la police du texte, sans gras ni italique.
-  const polices = await page.locator("#main .hero, #main .hero *").evaluateAll(l => [...new Set(l.filter(x => !x.closest("svg")).map(x => { const s = getComputedStyle(x); return [s.fontFamily.split(",")[0], s.fontStyle, s.fontWeight].join(" "); }))]);
-  assert.equal(polices.length, 1, polices.join(" / "));
-  assert.match(polices[0], /Barlow"? normal [45]00$/);
   assert.deepEqual(erreurs, []);
 });
 
