@@ -2,7 +2,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {actionsALancer, aEnvoyer, aParis, depuisParis, fenetre, jourDe, nettoie, resumesAEnvoyer} from "./choix.js";
+import {actionsALancer, aEnvoyer, aParis, depuisParis, fenetre, horairesAEnvoyer, horairesChanges, horairesDe, jourDe, nettoie, resumesAEnvoyer, resultatsAttendus} from "./choix.js";
 import {chiffre, depuisBase64url, versBase64url} from "./push.js";
 import {compOf, oneLine} from "./partage.js";
 import "./test-synchro.mjs";
@@ -143,4 +143,26 @@ test("affiche d'une phase finale : masquée tant qu'elle dévoile un qualifié",
   const gardes = fenetre(e.map(({feeders, ...x}) => x), "2027-04-26", "2027-05-04");
   assert.equal(gardes.length, 1);
   assert.equal(aEnvoyer(gardes, regles({vus:["quart"]}), a("2027-05-01", "20:45"))[0].titre, "Stade Toulousain – Nom masqué");
+});
+
+test("horaire fixé ou changé, pour une équipe suivie", () => {
+  const avant = [match("m1", {time:"--:--"}), match("m2", {time:"21:00"}), match("m3", {time:"16:00"}), match("m4", {title:"RC Vannes – Racing 92", time:"--:--"})];
+  const apres = avant.map(e => ({...e, time:"21:05"}));
+  const changes = horairesChanges(apres, horairesDe(avant, "2027-01-01"), "2027-01-01"), t = a("2027-01-01", "10:00");
+  assert.deepEqual(changes.map(e => e.id), ["m1", "m3", "m4"]); // m2 : cinq minutes d'écart
+  const messages = horairesAEnvoyer(changes, regles({horaires:true}), t);
+  assert.deepEqual(messages.map(m => [m.titre, m.corps]), [
+    ["Horaire fixé", "Stade Toulousain – RC Toulon : samedi 2 janvier à 21:05 (Top 14)"],
+    ["Horaire changé", "Stade Toulousain – RC Toulon : samedi 2 janvier à 21:05 (Top 14)"]]);
+  assert.equal(horairesAEnvoyer(changes, regles(), t).length, 0);
+  assert.equal(horairesAEnvoyer(changes, regles({horaires:true}), a("2027-01-02", "21:10")).length, 0);
+});
+
+test("résultats cherchés après la fin, jusqu'à ce qu'ils arrivent", () => {
+  const e = [match("m1", {time:"14:30"})];
+  assert.equal(resultatsAttendus(e, a("2027-01-02", "16:10")), false);
+  assert.equal(resultatsAttendus(e, a("2027-01-02", "16:25")), true);
+  assert.equal(resultatsAttendus(e, a("2027-01-02", "16:30")), false);
+  assert.equal(resultatsAttendus([{...e[0], status:"finished"}], a("2027-01-02", "16:25")), false);
+  assert.equal(resultatsAttendus(e, a("2027-01-02", "18:25")), false);
 });

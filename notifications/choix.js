@@ -36,7 +36,7 @@ export function nettoie(r){
     competitions: liste(r.competitions, texte),
     pilotes: liste(r.pilotes, texte), // compétitions des pilotes suivis
     coupees: liste(r.coupees, texte),
-    importants: !!r.importants, matin: !!r.matin, resumes: !!r.resumes, silence: !!r.silence,
+    importants: !!r.importants, matin: !!r.matin, resumes: !!r.resumes, horaires: !!r.horaires, silence: !!r.silence,
     masque: r.masque !== false, vus: liste(r.vus, texte), // résultats masqués dans l'appli, sauf ceux déjà vus
     evenements
   };
@@ -125,6 +125,38 @@ export function resumesAEnvoyer(evenements, r, nouveaux){
   return vus.map(e => ({cles:["resume|" + e.id], titre:"Résumé disponible", corps:`${ligne(e, r, evenements)} (${competition(e)})`, id:e.id}));
 }
 
+/* ---------- Horaires fixés ou changés ---------- */
+
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+function enLettres(date){
+  const d = new Date(date + "T12:00Z");
+  return `${JOURS[d.getUTCDay()]} ${d.getUTCDate() === 1 ? "1er" : d.getUTCDate()} ${MOIS[d.getUTCMonth()]}`;
+}
+// {identifiant: "2027-01-02 21:05"} des évènements à venir.
+export function horairesDe(evenements, aujourdhui){
+  return Object.fromEntries(evenements.filter(e => e.status === "upcoming" && e.date >= aujourdhui && compOf(e.sport, e.competition))
+    .map(e => [e.id, `${e.date} ${e.time}`]));
+}
+/* Évènements dont l'heure vient d'être connue ou a changé. Moins de 10 minutes d'écart : les sources ne sont pas
+   d'accord entre elles, ce n'est pas un changement. Au tennis, l'heure bouge toute la journée : jamais. */
+export function horairesChanges(evenements, connus, aujourdhui){
+  return evenements.filter(e => {
+    const avant = connus[e.id];
+    if(!avant || e.status !== "upcoming" || !hasTime(e) || e.date < aujourdhui || e.sport === "tennis" || !compOf(e.sport, e.competition)) return false;
+    return !/\d\d:\d\d$/.test(avant) || Math.abs(depuisParis(e.date, e.time) - depuisParis(...avant.split(" "))) >= 10 * MINUTE;
+  }).map(e => ({...e, avant:connus[e.id], feeders:feedersOf(e, evenements).map(f => f && {id:f.id})}));
+}
+export function horairesAEnvoyer(changes, r, maintenant){
+  if(!r.horaires) return [];
+  const utiles = changes.filter(e => depuisParis(e.date, e.time) > maintenant &&
+    (e.id in r.evenements ? r.evenements[e.id].length : interesse(e, {...r, importants:false, competitions:[], pilotes:[]})));
+  const moment = e => `${enLettres(e.date)} à ${e.time}`, cles = e => `horaire|${e.id}|${e.date} ${e.time}`;
+  if(utiles.length >= 3) return [{cles:utiles.map(cles), titre:`${utiles.length} horaires fixés ou changés`, corps:enListe(utiles.map(e => `${ligne(e, r, [])} : ${moment(e)}`))}];
+  return utiles.map(e => ({cles:[cles(e)], titre:/\d\d:\d\d$/.test(e.avant) ? "Horaire changé" : "Horaire fixé",
+    corps:`${ligne(e, r, [])} : ${moment(e)} (${competition(e)})`, id:e.id}));
+}
+
 // Les évènements des jours utiles. Le match qu'une affiche dévoilerait peut être plus ancien : on note
 // seulement son identifiant avant de couper, pour garder un calendrier léger.
 export function fenetre(evenements, de, a){
@@ -145,4 +177,19 @@ const MOIS_TENNIS = [1, 2, 5, 6, 7, 8, 9]; // l'action s'arrête d'elle-même ho
 export function actionsALancer(maintenant){
   const paris = aParis(maintenant), heure = paris.slice(11), mois = Number(paris.slice(5, 7));
   return Object.keys(HORAIRES).filter(a => HORAIRES[a].includes(heure) && (a !== "tennis" || MOIS_TENNIS.includes(mois)));
+}
+
+/* Résultats : minutes entre le début et la fin habituelle, pour les compétitions qu'un script suit. À partir de là,
+   l'action « Résultats » est lancée tous les quarts d'heure, deux heures au plus, jusqu'à ce que le résultat arrive. */
+const FINS = {
+  top14:110, champcup:110, challengecup:110, "six-nations":110, "cdm-rugby":110, ldc:115, ligue1:115, "mondial-hand":90,
+  motogp:50, moto2:45, moto3:45, f1:100, ufc:180, lec:110, lcs:110, lck:110, lpl:110, worlds:110
+};
+export function resultatsAttendus(evenements, maintenant){
+  if(Math.floor(maintenant / MINUTE) % 15 !== 10) return false;
+  return evenements.some(e => {
+    if(e.status === "finished" || !hasTime(e) || !FINS[e.competition]) return false;
+    const fin = depuisParis(e.date, e.time) + FINS[e.competition] * MINUTE;
+    return maintenant >= fin && maintenant < fin + 120 * MINUTE;
+  });
 }
