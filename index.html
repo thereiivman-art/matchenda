@@ -3515,7 +3515,9 @@
   }
 
   // Ensembles : {préfixe: celui des réglages où une entrée est cochée, oui ou non}.
-  var FLAGS = {s:"enabledSports", c:"enabledComps", f:"favComps"}, NOTIF = ["delays", "teams", "important", "morning", "recap", "quiet"];
+  var FLAGS = {s:"enabledSports", c:"enabledComps", f:"favComps"};
+  // Les choix de notification, sauf leur activation (on) et les listes, traitées à part.
+  var NOTIF = Object.keys(defaultPrefs().notif).filter(function(k){ return !/^(on|comps|events)$/.test(k); });
   function flat(p){
     var all = {"r:hideScores":p.hideScores};
     Object.keys(FLAGS).forEach(function(x){ Object.keys(p[FLAGS[x]]).forEach(function(k){ all[x+":"+k] = !!p[FLAGS[x]][k]; }); });
