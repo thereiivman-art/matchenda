@@ -19,6 +19,7 @@ import os
 import re
 import unicodedata
 import sys
+import urllib.error
 import urllib.parse
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
@@ -227,6 +228,16 @@ def table_moto(classement, annee):
     return {"saison": str(annee), "colonnes": ["Pts"], "paliers": [], "groupes": [{"nom": "", "lignes": lignes}]}
 
 
+def classement_moto(url):
+    """Pilotes classés. Avant la première course, l'API répond « introuvable » : ce n'est pas une panne."""
+    try:
+        return (maj.lire(url).get("classification") or {}).get("rider") or []
+    except urllib.error.HTTPError as erreur:
+        if erreur.code != 404:
+            raise
+        return []
+
+
 def moto(aujourdhui):
     base = maj.MOTOGP + "results/"
     saisons = {s["year"]: s["id"] for s in maj.lire(base + "seasons")}
@@ -240,8 +251,7 @@ def moto(aujourdhui):
             if nom in categories:
                 url = (f"{maj.MOTOGP.replace('/v1/', '/v2/')}results/world-standings?type=rider"
                        f"&season={saisons[annee]}&category={categories[nom]}")
-                pilotes = (maj.lire(url).get("classification") or {}).get("rider") or []
-                tables[comp] = table_moto(pilotes, annee) or tables.get(comp)
+                tables[comp] = table_moto(classement_moto(url), annee) or tables.get(comp)
     return tables
 
 
@@ -357,7 +367,9 @@ RANG_TENNIS = 50  # lignes affichées ; on peut suivre tous les joueurs reçus
 
 
 def lire_tennis(circuit):
-    return maj.lire(f"{ESPN}site/v2/sports/tennis/{circuit}/rankings")["rankings"][0]
+    """Le classement d'ESPN, ou None entre deux saisons : la liste est alors vide, on garde le précédent."""
+    classements = maj.lire(f"{ESPN}site/v2/sports/tennis/{circuit}/rankings")["rankings"]
+    return classements[0] if classements else None
 
 
 def pays_tennis(joueur):
@@ -366,6 +378,8 @@ def pays_tennis(joueur):
 
 
 def table_tennis(classement):
+    if not classement:
+        return None
     lignes = []
     for rang in classement["ranks"][:RANG_TENNIS]:
         ligne = {"rang": rang["current"], "nom": rang["athlete"]["displayName"], "valeurs": [int(rang["points"])]}
@@ -378,7 +392,7 @@ def table_tennis(classement):
 
 def joueurs_tennis():
     """({"atp": noms, "wta": noms}, {nom: pays}) : les 150 premiers de chaque classement."""
-    listes = {circuit: [r["athlete"] for r in lire_tennis(circuit)["ranks"]] for circuit in TENNIS}
+    listes = {circuit: [r["athlete"] for r in (lire_tennis(circuit) or {"ranks": []})["ranks"]] for circuit in TENNIS}
     return ({circuit: sorted(j["displayName"] for j in liste) for circuit, liste in listes.items() if liste},
             {j["displayName"]: pays_tennis(j) for liste in listes.values() for j in liste if pays_tennis(j)})
 

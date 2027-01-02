@@ -348,11 +348,26 @@ class LoL(unittest.TestCase):
                          ("LEC Hiver 2027 — Finale : G2 Esports – Fnatic", True))
         self.assertEqual(len(es), 3)
 
-    def test_lck_seulement_les_playoffs(self):
+    def test_lck_saison_reguliere_pour_qui_suit(self):
         es = []
         maj.reporte_lol(es, [lol(5, ["T1", "Gen.G"], "2027-02-04T08:00:00Z", ligue=293),
-                             lol(6, ["T1", "KT"], "2027-03-04T08:00:00Z", ligue=293, tournoi="Playoffs")])
-        self.assertEqual([e["title"] for e in es], ["LCK Hiver 2027 — T1 – KT (playoffs)"])
+                             lol(6, ["T1", "KT"], "2027-03-04T08:00:00Z", ligue=293, tournoi="Playoffs"),
+                             lol(7, ["Fnatic", "G2 Esports"], "2027-02-06T17:00:00Z")])
+        self.assertEqual([(e["title"], e.get("followOnly", False)) for e in es], [
+            ("LCK Hiver 2027 — T1 – Gen.G", True), ("LCK Hiver 2027 — T1 – KT (playoffs)", False), ("LEC Hiver 2027 — Fnatic – G2 Esports", False)])
+        # Six semaines après, la saison régulière s'en va ; les playoffs et le tennis restent.
+        es.append({"id": "r1", "sport": "tennis", "competition": "open-australie", "date": "2027-01-18", "followOnly": True})
+        maj.allege_lol(es, date(2027, 3, 1))
+        self.assertEqual(len(es), 4)
+        maj.allege_lol(es, date(2027, 3, 20))
+        self.assertEqual([e["id"] for e in es], ["evt-ps-6", "evt-ps-7", "r1"])
+
+    def test_tennis_allege_sans_toucher_au_lol(self):
+        es = [{"id": "lck", "sport": "esport", "date": "2027-06-01", "followOnly": True},
+              {"id": "vieux", "sport": "tennis", "date": "2027-01-20", "followOnly": True},
+              {"id": "neuf", "sport": "tennis", "date": "2027-05-24", "followOnly": True}]
+        maj.allege_tennis(es)
+        self.assertEqual([e["id"] for e in es], ["lck", "neuf"])
 
 
 class MatchsAbsents(unittest.TestCase):

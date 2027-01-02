@@ -595,3 +595,51 @@ for(const [garde, masque, sport] of [["theirs", true, "moto"], ["mine", false, "
     assert.deepEqual([...tel.erreurs, ...pc.erreurs], []);
   });
 }
+
+test("accueil : les matchs finis du jour ont leur bloc, sous ceux à venir", async t => {
+  const fini = {...LIGNE, id:"fini", title:"Équipe finie – Adversaire (J99)", time:"18:30", status:"finished", result:"20 – 10"};
+  const {page, erreurs, texte} = await ouvre(t, TELEPHONE, {quand:"2027-01-02T19:00:00+01:00", ajout:[fini, {...LIGNE, id:"soir", time:"21:30"}]});
+  const lu = await texte();
+  assert.ok(lu.indexOf("Terminés aujourd'hui") > lu.indexOf("Aujourd'hui samedi 2 janvier"), "le bloc manque ou passe avant");
+  assert.equal(await page.locator('.done-today [data-open="fini"]').count(), 1);
+  assert.equal(await page.locator('.rows:not(.done-today) [data-open="fini"]').count(), 0);
+  assert.equal(await page.locator(".older [data-open=fini], .older [data-recap=fini]").count(), 0); // plus dans « À rattraper »
+  assert.deepEqual(erreurs, []);
+});
+
+test("semaine : les jours passés et vides tiennent en une ligne", async t => {
+  const {page, erreurs, texte} = await ouvre(t, TELEPHONE);
+  await page.locator('#tabbar [data-go="calendar"]').click();
+  await page.getByRole("button", {name:"Semaine", exact:true}).click();
+  const lu = await texte();
+  assert.match(lu, /Lundi à vendredi/);
+  assert.doesNotMatch(lu, /Mardi 29 décembre/);
+  assert.match(lu, /Samedi 2 janvier/);
+  assert.deepEqual(erreurs, []);
+});
+
+test("moto : l'affiche est la course du Grand Prix, ses séances dessous", async t => {
+  const {page, erreurs} = await ouvre(t, TELEPHONE);
+  await page.locator('.chips [data-sport="moto"], .chips button:has-text("Moto")').first().click();
+  const affiche = (await page.locator("#main .hero").innerText()).replace(/\s+/g, " ");
+  assert.match(affiche, /GP Thaïlande Course/);
+  assert.match(affiche, /ven\. 10:00 qualification du sprint/);
+  assert.match(affiche, /Dimanche 7 mars/);
+  assert.deepEqual(erreurs, []);
+});
+
+test("réglages : état des sources, en panne puis rétabli", async t => {
+  const {page, contexte, erreurs, texte} = await ouvre(t, TELEPHONE);
+  await page.route("**/etat.json*", r => r.fulfill({json:{pannes:{MotoGP:"2027-01-01"}, saisons:{"rugby::top14":"2026-06-27"}}}));
+  await page.reload();
+  await page.locator("#main .hero").waitFor();
+  await page.locator('#tabbar [data-go="settings"]').click();
+  await page.getByText("ne répond plus depuis le 1er janvier").waitFor();
+  assert.match(await texte(), /Top 14 : dernier match le 27 juin/);
+  await page.unroute("**/etat.json*");
+  await page.reload();
+  await page.locator("#main .hero").waitFor();
+  await page.locator('#tabbar [data-go="settings"]').click();
+  await page.getByText("Toutes les sources répondent.").waitFor();
+  assert.deepEqual(erreurs, []);
+});
