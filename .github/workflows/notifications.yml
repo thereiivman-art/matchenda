@@ -3,7 +3,7 @@
 # Demande le secret CLOUDFLARE_API_TOKEN (modèle « Edit Cloudflare Workers »).
 # Secret facultatif DECLENCHEUR_TOKEN : jeton GitHub limité à ce dépôt (Actions : lecture et écriture), avec lequel
 # le service lance les mises à jour du calendrier à l'heure. Après l'avoir créé ou changé, relancer cette action.
-# Secrets facultatifs du direct (notifications/direct.js) : PANDASCORE_TOKEN (LoL), HIGHLIGHTLY_KEY (handball).
+# Secrets facultatifs du direct (notifications/direct.js) : PANDASCORE_TOKEN (LoL), HIGHLIGHTLY_KEY (handball, volley).
 name: Notifications
 
 on:
